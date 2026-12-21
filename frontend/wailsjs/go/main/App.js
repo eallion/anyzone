@@ -6,6 +6,14 @@ export function AddAccount(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['AddAccount'](arg1, arg2, arg3, arg4);
 }
 
+export function BatchDeleteRecords(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['BatchDeleteRecords'](arg1, arg2, arg3, arg4);
+}
+
+export function BatchUpdateRecords(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['BatchUpdateRecords'](arg1, arg2, arg3, arg4);
+}
+
 export function ChangePin(arg1, arg2) {
   return window['go']['main']['App']['ChangePin'](arg1, arg2);
 }
@@ -30,12 +38,32 @@ export function DeleteRecord(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['DeleteRecord'](arg1, arg2, arg3, arg4);
 }
 
+export function ExportConfig() {
+  return window['go']['main']['App']['ExportConfig']();
+}
+
 export function GetAccountDetail(arg1) {
   return window['go']['main']['App']['GetAccountDetail'](arg1);
 }
 
+export function GetAppVersion() {
+  return window['go']['main']['App']['GetAppVersion']();
+}
+
+export function GetProviderMetas() {
+  return window['go']['main']['App']['GetProviderMetas']();
+}
+
 export function GetSettings() {
   return window['go']['main']['App']['GetSettings']();
+}
+
+export function GetZoneLines(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GetZoneLines'](arg1, arg2, arg3);
+}
+
+export function ImportConfig() {
+  return window['go']['main']['App']['ImportConfig']();
 }
 
 export function IsPinConfigured() {
@@ -66,12 +94,24 @@ export function Lock() {
   return window['go']['main']['App']['Lock']();
 }
 
+export function ResetApp() {
+  return window['go']['main']['App']['ResetApp']();
+}
+
+export function RestoreAllHiddenZones() {
+  return window['go']['main']['App']['RestoreAllHiddenZones']();
+}
+
 export function SaveSettings(arg1) {
   return window['go']['main']['App']['SaveSettings'](arg1);
 }
 
 export function SetupPin(arg1) {
   return window['go']['main']['App']['SetupPin'](arg1);
+}
+
+export function TestAccountByID(arg1) {
+  return window['go']['main']['App']['TestAccountByID'](arg1);
 }
 
 export function TestAccountConnection(arg1, arg2) {

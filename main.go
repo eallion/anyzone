@@ -2,8 +2,8 @@ package main
 
 import (
 	"embed"
+	"io/fs"
 	"log"
-
 	"os"
 
 	"anyzone/internal/core/assets"
@@ -25,9 +25,9 @@ func init() {
 }
 
 // AppVersion 应用编译版本号，CI 编译时可通过 -ldflags "-X main.AppVersion=x.y.z" 动态覆盖
-var AppVersion = "1.1.0"
+var AppVersion = "2.0.0"
 
-//go:embed all:frontend
+//go:embed all:frontend/dist
 var frontendAssets embed.FS
 
 func main() {
@@ -39,14 +39,19 @@ func main() {
 	appIcon := assets.GetAppIconPNG()
 	assets.EnsureLinuxDesktopIntegration()
 
+	distFS, err := fs.Sub(frontendAssets, "frontend/dist")
+	if err != nil {
+		log.Fatalf("加载前端资源失败: %v", err)
+	}
+
 	err = wails.Run(&options.App{
-		Title:             "AnyZone",
-		Width:             1200,
-		Height:            800,
-		MinWidth:          960,
-		MinHeight:         640,
+		Title:     "AnyZone",
+		Width:     1200,
+		Height:    800,
+		MinWidth:  960,
+		MinHeight: 640,
 		AssetServer: &assetserver.Options{
-			Assets: frontendAssets,
+			Assets: distFS,
 		},
 		BackgroundColour: &options.RGBA{R: 15, G: 23, B: 42, A: 255},
 		OnStartup:        app.startup,

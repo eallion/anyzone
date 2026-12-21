@@ -23,15 +23,15 @@ const (
 )
 
 var (
-	ErrInvalidPIN      = errors.New("PIN 码错误")
-	ErrTooManyAttempts = errors.New("输错次数过多，请稍后再试")
+	ErrInvalidPIN       = errors.New("PIN 码错误")
+	ErrTooManyAttempts  = errors.New("输错次数过多，请稍后再试")
 	ErrPINNotConfigured = errors.New("尚未配置 PIN 码")
 )
 
 type SecurityManager struct {
-	mu           sync.Mutex
-	failedCount  int
-	lockedUntil  time.Time
+	mu          sync.Mutex
+	failedCount int
+	lockedUntil time.Time
 }
 
 func NewSecurityManager() *SecurityManager {

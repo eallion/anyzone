@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -98,6 +99,18 @@ func (s *Store) load() error {
 	}
 	if data.Accounts == nil {
 		data.Accounts = make([]config.Account, 0)
+	}
+	// 兼容旧版本：开启过自动隐藏 NS 未生效域名时，清理当时写入的隐藏列表，
+	// 现在所有域名均按厂商 API 返回结果展示，不再按公网 NS 归属隐藏。
+	var legacy map[string]any
+	if json.Unmarshal(raw, &legacy) == nil {
+		if settingsMap, ok := legacy["settings"].(map[string]any); ok {
+			if autoHide, ok := settingsMap["auto_hide_mismatched_ns"].(bool); ok && autoHide && len(data.Settings.HiddenZones) > 0 {
+				data.Settings.HiddenZones = []string{}
+				s.data = data
+				return s.save()
+			}
+		}
 	}
 	s.data = data
 	return nil
@@ -251,4 +264,36 @@ func (s *Store) Reset() error {
 		Accounts: make([]config.Account, 0),
 	}
 	return s.save()
+}
+
+// ExportJSON 导出完整配置（包含设置与加密后的账号凭据）。
+func (s *Store) ExportJSON() ([]byte, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return json.MarshalIndent(s.data, "", "  ")
+}
+
+// ParseStoreData 解析导入的配置内容，按默认设置补齐缺失字段。
+func ParseStoreData(raw []byte) (StoreData, error) {
+	data := StoreData{Settings: config.DefaultSettings(), Accounts: make([]config.Account, 0)}
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return StoreData{}, fmt.Errorf("配置文件格式错误: %w", err)
+	}
+	if data.Accounts == nil {
+		data.Accounts = make([]config.Account, 0)
+	}
+	return data, nil
+}
+
+// ReplaceData 原子替换全部配置与账号数据，失败时回滚内存状态。
+func (s *Store) ReplaceData(data StoreData) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old := s.data
+	s.data = StoreData{Settings: cloneSettings(data.Settings), Accounts: append([]config.Account{}, data.Accounts...)}
+	if err := s.save(); err != nil {
+		s.data = old
+		return err
+	}
+	return nil
 }

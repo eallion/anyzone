@@ -7,38 +7,38 @@ import (
 // Provider 类型常量
 const (
 	// 国内主流公有云
-	ProviderCloudflare      = "cloudflare"
-	ProviderAliyun          = "aliyun"
-	ProviderAliyunESA       = "aliyun_esa"
-	ProviderDNSPod          = "dnspod"
-	ProviderTencentCloud    = "tencent_cloud"
-	ProviderTencentEdgeOne  = "tencent_edgeone"
-	ProviderHuawei          = "huawei"
-	ProviderVolcengine      = "volcengine"
-	ProviderBaidu           = "baidu"
+	ProviderCloudflare     = "cloudflare"
+	ProviderAliyun         = "aliyun"
+	ProviderAliyunESA      = "aliyun_esa"
+	ProviderDNSPod         = "dnspod"
+	ProviderTencentCloud   = "tencent_cloud"
+	ProviderTencentEdgeOne = "tencent_edgeone"
+	ProviderHuawei         = "huawei"
+	ProviderVolcengine     = "volcengine"
+	ProviderBaidu          = "baidu"
 
 	// 国际云巨头
-	ProviderAWSRoute53      = "aws_route53"
-	ProviderGoogleCloud     = "gcp_dns"
-	ProviderAzureDNS        = "azure_dns"
-	ProviderOracleCloud     = "oci_dns"
+	ProviderAWSRoute53  = "aws_route53"
+	ProviderGoogleCloud = "gcp_dns"
+	ProviderAzureDNS    = "azure_dns"
+	ProviderOracleCloud = "oci_dns"
 
 	// 海外知名注册商与专业 DNS
-	ProviderPorkbun         = "porkbun"
-	ProviderHetzner         = "hetzner"
-	ProviderDigitalOcean    = "digitalocean"
-	ProviderVultr           = "vultr"
-	ProviderLinode          = "linode"
-	ProviderGoDaddy         = "godaddy"
-	ProviderNamecheap       = "namecheap"
-	ProviderDNSimple        = "dnsimple"
-	ProviderBunny           = "bunny"
-	ProviderDeSEC           = "desec"
+	ProviderPorkbun      = "porkbun"
+	ProviderHetzner      = "hetzner"
+	ProviderDigitalOcean = "digitalocean"
+	ProviderVultr        = "vultr"
+	ProviderLinode       = "linode"
+	ProviderGoDaddy      = "godaddy"
+	ProviderNamecheap    = "namecheap"
+	ProviderDNSimple     = "dnsimple"
+	ProviderBunny        = "bunny"
+	ProviderDeSEC        = "desec"
 
 	// 私有与自建 DNS
-	ProviderPowerDNS        = "powerdns"
-	ProviderBIND9           = "bind9_rfc2136"
-	ProviderAdGuard         = "adguard_home"
+	ProviderPowerDNS = "powerdns"
+	ProviderBIND9    = "bind9_rfc2136"
+	ProviderAdGuard  = "adguard_home"
 )
 
 // 代理路由模式
@@ -59,7 +59,7 @@ type Account struct {
 	ID                   string    `json:"id"`
 	Name                 string    `json:"name"`
 	Provider             string    `json:"provider"`
-	EncryptedCredentials string    `json:"encrypted_credentials"` // AES-256 加密后的凭据 JSON 字符串
+	EncryptedCredentials string    `json:"encrypted_credentials"`  // AES-256 加密后的凭据 JSON 字符串
 	CustomProxy          string    `json:"custom_proxy,omitempty"` // 单账号特定代理（可选）
 	CreatedAt            time.Time `json:"created_at"`
 }
@@ -103,29 +103,27 @@ type Settings struct {
 
 	AutoLockMinutes int    `json:"auto_lock_minutes"` // 自动锁定时间（分钟），0 表示不自动锁
 	ProxyEnabled    bool   `json:"proxy_enabled"`
-	ProxyURL        string `json:"proxy_url"`                 // 如 socks5://127.0.0.1:7890 或 http://127.0.0.1:7890
-	ProxyRouting    string `json:"proxy_routing"`             // smart / all
-	Theme           string `json:"theme"`                     // auto / light / dark (暗黑模式)
+	ProxyURL        string `json:"proxy_url"`     // 如 socks5://127.0.0.1:7890 或 http://127.0.0.1:7890
+	ProxyRouting    string `json:"proxy_routing"` // smart / all
+	Theme           string `json:"theme"`         // auto / light / dark (暗黑模式)
 
 	// 全选聚合与域名分页展示
-	AggregateAllDefault   bool     `json:"aggregate_all_default"`   // 默认进入时全选所有云厂商 (默认 true)
-	ZonePageSize          int      `json:"zone_page_size"`          // 域名列表每页数量 (10, 20, 50, 100, 200，默认 20)
-	AutoHideMismatchedNS  bool     `json:"auto_hide_mismatched_ns"` // 自动隐藏权威 NS 不属于当前厂商的无效域名
-	HiddenZones           []string `json:"hidden_zones"`            // 手动隐藏的域名列表，格式: account_id:zone_name
+	AggregateAllDefault bool     `json:"aggregate_all_default"` // 默认进入时全选所有云厂商 (默认 true)
+	ZonePageSize        int      `json:"zone_page_size"`        // 域名列表每页数量 (10, 20, 50, 100, 200，默认 10)
+	HiddenZones         []string `json:"hidden_zones"`          // 手动隐藏的域名列表，格式: account_id:zone_name
 }
 
 // DefaultSettings 默认配置
 func DefaultSettings() Settings {
 	return Settings{
-		IsPinConfigured:      false,
-		AutoLockMinutes:      15,
-		ProxyEnabled:         false,
-		ProxyURL:             "",
-		ProxyRouting:         ProxyRoutingSmart,
-		Theme:                ThemeAuto,
-		AggregateAllDefault:  true,
-		ZonePageSize:         20,
-		AutoHideMismatchedNS: false,
-		HiddenZones:          []string{},
+		IsPinConfigured:     false,
+		AutoLockMinutes:     15,
+		ProxyEnabled:        false,
+		ProxyURL:            "",
+		ProxyRouting:        ProxyRoutingSmart,
+		Theme:               ThemeAuto,
+		AggregateAllDefault: true,
+		ZonePageSize:        10,
+		HiddenZones:         []string{},
 	}
 }

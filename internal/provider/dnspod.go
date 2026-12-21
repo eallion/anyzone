@@ -98,24 +98,46 @@ type dpDomainListResp struct {
 }
 
 func (p *DNSPodProvider) ListZones(ctx context.Context) ([]Zone, error) {
-	body, err := p.doRequest(ctx, "Domain.List", nil)
-	if err != nil {
-		return nil, err
-	}
+	zones := make([]Zone, 0)
+	seen := make(map[string]bool)
+	for _, groupType := range []string{"", "pause"} {
+		form := url.Values{}
+		if groupType != "" {
+			form.Set("type", groupType)
+		}
+		body, err := p.doRequest(ctx, "Domain.List", form)
+		if err != nil {
+			if groupType == "pause" {
+				break
+			}
+			return nil, err
+		}
 
-	var parsed dpDomainListResp
-	if err := json.Unmarshal(body, &parsed); err != nil {
-		return nil, err
-	}
+		var parsed dpDomainListResp
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			if groupType == "pause" {
+				break
+			}
+			return nil, err
+		}
 
-	zones := make([]Zone, len(parsed.Domains))
-	for i, d := range parsed.Domains {
-		zones[i] = Zone{
-			ID:        fmt.Sprintf("%v", d.ID),
-			Name:      d.Name,
-			Status:    d.Status,
-			Provider:  "dnspod",
-			AccountID: p.accountID,
+		for _, d := range parsed.Domains {
+			id := anyIDString(d.ID)
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			status := strings.ToLower(strings.TrimSpace(d.Status))
+			if status == "" || status == "enable" {
+				status = "active"
+			}
+			zones = append(zones, Zone{
+				ID:        id,
+				Name:      d.Name,
+				Status:    status,
+				Provider:  "dnspod",
+				AccountID: p.accountID,
+			})
 		}
 	}
 	return zones, nil
@@ -135,12 +157,73 @@ type dpRecordListResp struct {
 	} `json:"records"`
 }
 
+type dpLineCategoryItem struct {
+	LineName string               `json:"line_name"`
+	LineID   string               `json:"line_id"`
+	Useful   bool                 `json:"useful"`
+	SubGroup []dpLineCategoryItem `json:"subgroup"`
+}
+
+func convertDNSPodLineCategory(items []dpLineCategoryItem, parentID string) []LineInfo {
+	out := make([]LineInfo, 0, len(items))
+	for _, it := range items {
+		lineID := strings.TrimSpace(it.LineID)
+		name := strings.TrimSpace(it.LineName)
+		if parentID != "" && lineID == parentID {
+			out = append(out, convertDNSPodLineCategory(it.SubGroup, lineID)...)
+			continue
+		}
+		children := convertDNSPodLineCategory(it.SubGroup, lineID)
+		if !it.Useful && len(children) == 0 {
+			continue
+		}
+		if name == "" && lineID == "" && len(children) == 0 {
+			continue
+		}
+		if name == "" {
+			name = lineID
+		}
+		if lineID == "" && len(children) == 0 {
+			continue
+		}
+		node := LineInfo{
+			ID:       name,
+			Key:      lineID,
+			Name:     name,
+			FullName: name,
+		}
+		if lineID == "" && len(children) > 0 {
+			// 无 line_id 的父项为分组标题（如“自定义线路”），不可直接选择。
+			node.ID = ""
+		}
+		if len(children) > 0 {
+			node.Children = children
+		}
+		out = append(out, node)
+	}
+	return out
+}
+
 // GetSupportLines 获取指定域名在当前套餐权限下支持的全部解析线路列表
 func (p *DNSPodProvider) GetSupportLines(ctx context.Context, zoneID string, zoneName string) ([]LineInfo, error) {
 	form := url.Values{}
 	form.Set("domain_id", zoneID)
 
-	body, err := p.doRequest(ctx, "Record.Line", form)
+	body, err := p.doRequest(ctx, "Record.Line.Category", form)
+	if err == nil {
+		var resp struct {
+			Data []dpLineCategoryItem `json:"data"`
+		}
+		if jsonErr := json.Unmarshal(body, &resp); jsonErr == nil {
+			tree := convertDNSPodLineCategory(resp.Data, "")
+			if len(tree) > 0 {
+				return tree, nil
+			}
+		}
+	}
+
+	// 回退：旧接口平铺线路列表
+	body, err = p.doRequest(ctx, "Record.Line", form)
 	if err != nil {
 		return nil, err
 	}
@@ -151,13 +234,9 @@ func (p *DNSPodProvider) GetSupportLines(ctx context.Context, zoneID string, zon
 	if err := json.Unmarshal(body, &resp); err != nil {
 		return nil, err
 	}
-
-	lines := make([]LineInfo, len(resp.Lines))
-	for i, l := range resp.Lines {
-		lines[i] = LineInfo{
-			ID:   l,
-			Name: l,
-		}
+	lines := make([]LineInfo, 0, len(resp.Lines))
+	for _, l := range resp.Lines {
+		lines = append(lines, LineInfo{ID: l, Key: l, Name: l, FullName: l})
 	}
 	return lines, nil
 }
@@ -240,7 +319,7 @@ func (p *DNSPodProvider) CreateRecord(ctx context.Context, zoneID string, zoneNa
 		return nil, err
 	}
 
-	r.ID = fmt.Sprintf("%v", resp.Record.ID)
+	r.ID = anyIDString(resp.Record.ID)
 	r.ZoneID = zoneID
 	r.ZoneName = zoneName
 	r.Line = line

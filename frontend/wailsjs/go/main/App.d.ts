@@ -7,6 +7,10 @@ import {provider} from '../models';
 
 export function AddAccount(arg1:string,arg2:string,arg3:string,arg4:string):Promise<config.Account>;
 
+export function BatchDeleteRecords(arg1:string,arg2:string,arg3:string,arg4:Array<string>):Promise<Array<string>>;
+
+export function BatchUpdateRecords(arg1:string,arg2:string,arg3:string,arg4:Array<provider.Record>):Promise<Array<string>>;
+
 export function ChangePin(arg1:string,arg2:string):Promise<void>;
 
 export function CheckZoneNS(arg1:string,arg2:string):Promise<dnsutil.NSCheckResult>;
@@ -19,9 +23,19 @@ export function DeleteAccount(arg1:string):Promise<void>;
 
 export function DeleteRecord(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
+export function ExportConfig():Promise<string>;
+
 export function GetAccountDetail(arg1:string):Promise<Record<string, any>>;
 
+export function GetAppVersion():Promise<string>;
+
+export function GetProviderMetas():Promise<Array<provider.ProviderMeta>>;
+
 export function GetSettings():Promise<config.Settings>;
+
+export function GetZoneLines(arg1:string,arg2:string,arg3:string):Promise<Array<provider.LineInfo>>;
+
+export function ImportConfig():Promise<string>;
 
 export function IsPinConfigured():Promise<boolean>;
 
@@ -37,9 +51,15 @@ export function ListZones(arg1:string):Promise<Array<provider.Zone>>;
 
 export function Lock():Promise<void>;
 
+export function ResetApp():Promise<void>;
+
+export function RestoreAllHiddenZones():Promise<void>;
+
 export function SaveSettings(arg1:config.Settings):Promise<void>;
 
 export function SetupPin(arg1:string):Promise<void>;
+
+export function TestAccountByID(arg1:string):Promise<void>;
 
 export function TestAccountConnection(arg1:string,arg2:string):Promise<void>;
 

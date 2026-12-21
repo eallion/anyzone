@@ -191,16 +191,26 @@ type tcDomainListResp struct {
 	} `json:"Response"`
 }
 
+type tcLineCategoryItem struct {
+	Grade    string               `json:"Grade"`
+	LineId   string               `json:"LineId"`
+	LineName string               `json:"LineName"`
+	Useful   bool                 `json:"Useful"`
+	SubGroup []tcLineCategoryItem `json:"SubGroup"`
+}
+
 type tcTEOZoneListResp struct {
 	Response struct {
 		Zones []struct {
-			ZoneId      string   `json:"ZoneId"`
-			ZoneName    string   `json:"ZoneName"`
-			Type        string   `json:"Type"`       // full: NS 接入, partial: CNAME 接入, dnsPodAccess: DNSPod托管
-			ZoneType    string   `json:"ZoneType"`   // 备用兼容字段
-			AccessType  string   `json:"AccessType"` // 备用接入方式字段
-			Status      string   `json:"Status"`
-			NameServers []string `json:"NameServers"`
+			ZoneId       string   `json:"ZoneId"`
+			ZoneName     string   `json:"ZoneName"`
+			Type         string   `json:"Type"`       // full: NS 接入, partial: CNAME 接入, dnsPodAccess: DNSPod托管
+			ZoneType     string   `json:"ZoneType"`   // 备用兼容字段
+			AccessType   string   `json:"AccessType"` // 备用接入方式字段
+			Status       string   `json:"Status"`
+			ActiveStatus string   `json:"ActiveStatus"`
+			Paused       bool     `json:"Paused"`
+			NameServers  []string `json:"NameServers"`
 		} `json:"Zones"`
 		TotalCount int `json:"TotalCount"`
 	} `json:"Response"`
@@ -260,10 +270,18 @@ func (p *TencentCloudProvider) ListZones(ctx context.Context) ([]Zone, error) {
 					nsStatus = "matched"
 				}
 
+				status := strings.ToLower(strings.TrimSpace(z.Status))
+				if z.Paused {
+					status = "disabled"
+				}
+				if status == "" {
+					status = "active"
+				}
+
 				zones = append(zones, Zone{
 					ID:               z.ZoneId,
 					Name:             z.ZoneName,
-					Status:           z.Status,
+					Status:           status,
 					Provider:         "tencent_edgeone",
 					AccountID:        p.accountID,
 					AccessType:       accessType,
@@ -282,45 +300,60 @@ func (p *TencentCloudProvider) ListZones(ctx context.Context) ([]Zone, error) {
 	}
 
 	// 2. 腾讯云云解析 DNS / DNSPod 域名列表 (官方规定 Limit 最大 100，使用分页拉取)
-	offset := 0
-	limit := 100
-	for {
-		body, err := p.doRequest(ctx, "dnspod", "2021-03-23", "DescribeDomainList", map[string]interface{}{
-			"Type":   "ALL",
-			"Offset": offset,
-			"Limit":  limit,
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		var parsed tcDomainListResp
-		if jsonErr := json.Unmarshal(body, &parsed); jsonErr != nil {
-			return nil, fmt.Errorf("解析云解析 DNS 列表失败: %w", jsonErr)
-		}
-
-		if len(parsed.Response.DomainList) == 0 {
-			break
-		}
-
-		for _, d := range parsed.Response.DomainList {
-			status := "active"
-			if d.Status != "ENABLE" {
-				status = d.Status
-			}
-			zones = append(zones, Zone{
-				ID:         fmt.Sprintf("%v", d.DomainId),
-				Name:       d.Name,
-				Status:     status,
-				Provider:   p.providerName,
-				AccountID:  p.accountID,
-				AccessType: "NS",
+	// Type=ALL 之外单独拉取 PAUSE 分组，确保已暂停/停用的域名同样展示，按 DomainId 去重。
+	seen := make(map[string]bool)
+	for _, groupType := range []string{"ALL", "PAUSE"} {
+		offset := 0
+		limit := 100
+		for {
+			body, err := p.doRequest(ctx, "dnspod", "2021-03-23", "DescribeDomainList", map[string]interface{}{
+				"Type":   groupType,
+				"Offset": offset,
+				"Limit":  limit,
 			})
-		}
+			if err != nil {
+				if groupType == "PAUSE" {
+					break
+				}
+				return nil, err
+			}
 
-		offset += len(parsed.Response.DomainList)
-		if offset >= parsed.Response.TotalCount || len(parsed.Response.DomainList) < limit {
-			break
+			var parsed tcDomainListResp
+			if jsonErr := json.Unmarshal(body, &parsed); jsonErr != nil {
+				if groupType == "PAUSE" {
+					break
+				}
+				return nil, fmt.Errorf("解析云解析 DNS 列表失败: %w", jsonErr)
+			}
+
+			if len(parsed.Response.DomainList) == 0 {
+				break
+			}
+
+			for _, d := range parsed.Response.DomainList {
+				id := anyIDString(d.DomainId)
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+				status := strings.ToLower(strings.TrimSpace(d.Status))
+				if status == "" || status == "enable" {
+					status = "active"
+				}
+				zones = append(zones, Zone{
+					ID:         id,
+					Name:       d.Name,
+					Status:     status,
+					Provider:   p.providerName,
+					AccountID:  p.accountID,
+					AccessType: "NS",
+				})
+			}
+
+			offset += len(parsed.Response.DomainList)
+			if offset >= parsed.Response.TotalCount || len(parsed.Response.DomainList) < limit {
+				break
+			}
 		}
 	}
 
@@ -350,11 +383,32 @@ func (p *TencentCloudProvider) GetSupportLines(ctx context.Context, zoneID strin
 		return nil, nil
 	}
 
-	// 1. 先探测当前域名的套餐等级 Grade (DP_FREE / DP_PLUS / DP_EXTRA / DP_EXPERT / DP_ULTRA)
+	// 优先使用按分类返回线路列表的接口，按 API 返回的 Useful / SubGroup 构建当前套餐可用线路树。
+	catPayload := map[string]interface{}{
+		"Domain": zoneName,
+	}
+	if did, err := strconv.ParseUint(strings.TrimSpace(zoneID), 10, 64); err == nil && did > 0 {
+		catPayload["DomainId"] = did
+	}
+	if body, err := p.doRequest(ctx, "dnspod", "2021-03-23", "DescribeRecordLineCategoryList", catPayload); err == nil {
+		var catResp struct {
+			Response struct {
+				LineList []tcLineCategoryItem `json:"LineList"`
+			} `json:"Response"`
+		}
+		if jsonErr := json.Unmarshal(body, &catResp); jsonErr == nil {
+			tree := convertTencentLineCategory(catResp.Response.LineList, "")
+			if len(tree) > 0 {
+				return tree, nil
+			}
+		}
+	}
+
+	// 回退：旧版接口按域名套餐等级获取线路平铺列表。
 	domainPayload := map[string]interface{}{
 		"Domain": zoneName,
 	}
-	if did, err := strconv.ParseUint(zoneID, 10, 64); err == nil && did > 0 {
+	if did, err := strconv.ParseUint(strings.TrimSpace(zoneID), 10, 64); err == nil && did > 0 {
 		domainPayload["DomainId"] = did
 	}
 	domainBody, err := p.doRequest(ctx, "dnspod", "2021-03-23", "DescribeDomain", domainPayload)
@@ -372,12 +426,11 @@ func (p *TencentCloudProvider) GetSupportLines(ctx context.Context, zoneID strin
 		}
 	}
 
-	// 2. 根据域名的套餐等级，拉取其权限范围内的全部可用解析线路列表
 	linePayload := map[string]interface{}{
 		"Domain":      zoneName,
 		"DomainGrade": grade,
 	}
-	if did, err := strconv.ParseUint(zoneID, 10, 64); err == nil && did > 0 {
+	if did, err := strconv.ParseUint(strings.TrimSpace(zoneID), 10, 64); err == nil && did > 0 {
 		linePayload["DomainId"] = did
 	}
 	lineBody, err := p.doRequest(ctx, "dnspod", "2021-03-23", "DescribeRecordLineList", linePayload)
@@ -397,14 +450,56 @@ func (p *TencentCloudProvider) GetSupportLines(ctx context.Context, zoneID strin
 		return nil, err
 	}
 
-	lines := make([]LineInfo, len(lResp.Response.LineList))
-	for i, l := range lResp.Response.LineList {
-		lines[i] = LineInfo{
-			ID:   l.Name,
-			Name: l.Name,
+	lines := make([]LineInfo, 0, len(lResp.Response.LineList))
+	for _, l := range lResp.Response.LineList {
+		name := strings.TrimSpace(l.Name)
+		if name == "" {
+			name = strings.TrimSpace(l.LineId)
 		}
+		lines = append(lines, LineInfo{ID: name, Key: l.LineId, Name: name, FullName: name})
 	}
 	return lines, nil
+}
+
+func convertTencentLineCategory(items []tcLineCategoryItem, parentID string) []LineInfo {
+	out := make([]LineInfo, 0, len(items))
+	for _, it := range items {
+		lineID := strings.TrimSpace(it.LineId)
+		name := strings.TrimSpace(it.LineName)
+		if parentID != "" && lineID == parentID {
+			// API 的 SubGroup 会把当前线路自身再列一次，展开其子项避免重复节点。
+			out = append(out, convertTencentLineCategory(it.SubGroup, lineID)...)
+			continue
+		}
+		children := convertTencentLineCategory(it.SubGroup, lineID)
+		if !it.Useful && len(children) == 0 {
+			continue
+		}
+		if name == "" && lineID == "" && len(children) == 0 {
+			continue
+		}
+		if name == "" {
+			name = lineID
+		}
+		if lineID == "" && len(children) == 0 {
+			continue
+		}
+		node := LineInfo{
+			ID:       name,
+			Key:      lineID,
+			Name:     name,
+			FullName: name,
+		}
+		if lineID == "" {
+			// 无 LineId 的项为分组标题（如“线路分组/自定义线路”），不可直接选择。
+			node.ID = ""
+		}
+		if len(children) > 0 {
+			node.Children = children
+		}
+		out = append(out, node)
+	}
+	return out
 }
 
 type tcTEORecordListResp struct {
@@ -530,7 +625,7 @@ func (p *TencentCloudProvider) ListRecords(ctx context.Context, zoneID string, z
 		}
 
 		records[i] = Record{
-			ID:       fmt.Sprintf("%v", r.RecordId),
+			ID:       anyIDString(r.RecordId),
 			ZoneID:   zoneID,
 			ZoneName: zoneName,
 			Type:     r.Type,
@@ -614,7 +709,7 @@ func (p *TencentCloudProvider) CreateRecord(ctx context.Context, zoneID string, 
 		return nil, fmt.Errorf("解析创建记录响应失败: %w", err)
 	}
 
-	r.ID = fmt.Sprintf("%v", resp.Response.RecordId)
+	r.ID = anyIDString(resp.Response.RecordId)
 	r.ZoneID = zoneID
 	r.ZoneName = zoneName
 	r.Line = line

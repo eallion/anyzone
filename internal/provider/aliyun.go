@@ -293,6 +293,13 @@ func (p *AliyunProvider) ListZones(ctx context.Context) ([]Zone, error) {
 	return zones, nil
 }
 
+func aliyunLineNameFromCode(code string) string {
+	if name := mapAliyunLineName(code); name != "" {
+		return name
+	}
+	return code
+}
+
 func mapAliyunLineName(code string) string {
 	switch strings.ToLower(code) {
 	case "default":
@@ -345,34 +352,81 @@ func (p *AliyunProvider) GetSupportLines(ctx context.Context, zoneID string, zon
 		return nil, err
 	}
 
+	type rawLine struct {
+		LineCode          string `json:"LineCode"`
+		LineName          string `json:"LineName"`
+		LineDisplayName   string `json:"LineDisplayName"`
+		FatherCode        string `json:"FatherCode"`
+		DisplayFatherCode string `json:"DisplayFatherCode"`
+	}
 	var resp struct {
 		RecordLines struct {
-			RecordLine []struct {
-				LineCode        string `json:"LineCode"`
-				LineName        string `json:"LineName"`
-				LineDisplayName string `json:"LineDisplayName"`
-			} `json:"RecordLine"`
+			RecordLine []rawLine `json:"RecordLine"`
 		} `json:"RecordLines"`
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil {
 		return nil, err
 	}
 
-	lines := make([]LineInfo, 0, len(resp.RecordLines.RecordLine))
-	for _, l := range resp.RecordLines.RecordLine {
-		name := l.LineDisplayName
-		if name == "" {
-			name = l.LineName
-		}
-		if name == "" {
-			name = mapAliyunLineName(l.LineCode)
-		}
-		lines = append(lines, LineInfo{
-			ID:   l.LineCode,
-			Name: name,
-		})
+	items := resp.RecordLines.RecordLine
+	if len(items) == 0 {
+		return []LineInfo{}, nil
 	}
-	return lines, nil
+	codes := make(map[string]bool, len(items))
+	for _, l := range items {
+		if c := strings.TrimSpace(l.LineCode); c != "" {
+			codes[c] = true
+		}
+	}
+	parentByIndex := make([]string, len(items))
+	childrenByParent := make(map[string][]int)
+	for i, l := range items {
+		parent := strings.TrimSpace(l.FatherCode)
+		if parent == "" || !codes[parent] || parent == strings.TrimSpace(l.LineCode) {
+			parent = ""
+		}
+		parentByIndex[i] = parent
+		childrenByParent[parent] = append(childrenByParent[parent], i)
+	}
+
+	var build func(parent string, depth int) []LineInfo
+	build = func(parent string, depth int) []LineInfo {
+		idxList := childrenByParent[parent]
+		out := make([]LineInfo, 0, len(idxList))
+		for _, i := range idxList {
+			l := items[i]
+			code := strings.TrimSpace(l.LineCode)
+			name := strings.TrimSpace(l.LineName)
+			full := strings.TrimSpace(l.LineDisplayName)
+			if full == "" {
+				full = name
+			}
+			if name == "" {
+				name = full
+			}
+			if name == "" {
+				name = code
+			}
+			if full == "" {
+				full = name
+			}
+			node := LineInfo{
+				ID:       code,
+				Key:      code,
+				Name:     name,
+				FullName: full,
+			}
+			if depth < 12 {
+				node.Children = build(code, depth+1)
+				if len(node.Children) == 0 {
+					node.Children = nil
+				}
+			}
+			out = append(out, node)
+		}
+		return out
+	}
+	return build("", 0), nil
 }
 
 func (p *AliyunProvider) ListRecords(ctx context.Context, zoneID string, zoneName string) ([]Record, error) {
@@ -455,7 +509,7 @@ func (p *AliyunProvider) ListRecords(ctx context.Context, zoneID string, zoneNam
 			}
 			lineName := r.LineDisplayName
 			if lineName == "" {
-				lineName = mapAliyunLineName(lineCode)
+				lineName = aliyunLineNameFromCode(lineCode)
 			}
 			records = append(records, Record{
 				ID: r.RecordId, ZoneID: zoneName, ZoneName: zoneName, Type: r.Type,
@@ -547,7 +601,7 @@ func (p *AliyunProvider) CreateRecord(ctx context.Context, zoneID string, zoneNa
 		Priority: r.Priority,
 		Comment:  r.Comment,
 		Line:     line,
-		LineName: mapAliyunLineName(line),
+		LineName: aliyunLineNameFromCode(line),
 	}, nil
 }
 
@@ -596,7 +650,7 @@ func (p *AliyunProvider) UpdateRecord(ctx context.Context, zoneID string, zoneNa
 	}
 
 	if r.LineName == "" {
-		r.LineName = mapAliyunLineName(line)
+		r.LineName = aliyunLineNameFromCode(line)
 	}
 	return &r, nil
 }

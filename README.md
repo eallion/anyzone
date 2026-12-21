@@ -1,6 +1,6 @@
 # AnyZone
 
-AnyZone 是一个本地运行的跨平台 DNS 解析管理桌面客户端，基于 Go (Wails v2) 与原生 Web 前端构建。用于在一个工作台内聚合管理多个云厂商账号下的域名与解析记录。
+AnyZone 是一个本地运行的跨平台 DNS 解析管理桌面客户端，基于 Go (Wails v2) 与 React + Cloudflare Kumo（Base UI）前端构建。用于在一个工作台内聚合管理多个云厂商账号下的域名与解析记录。
 
 ## 功能
 
@@ -16,11 +16,14 @@ AnyZone 是一个本地运行的跨平台 DNS 解析管理桌面客户端，基�
 
 ### 域名与解析记录
 
-- 多账号聚合或单账号域名列表，支持按名称、状态、厂商排序。
-- 权威 NS 检测：直连公共 DNS 解析器查询，按后缀边界匹配厂商，支持 10 分钟缓存与批量检测。
-- 域名筛选：全部 / 正常 / 未生效 / 已隐藏；支持手动隐藏与恢复，以及按设置自动隐藏未生效域名。
-- 解析记录列表：记录值以只读输入框展示，点击即可全选复制；默认窗口尺寸下不出现横向滚动条。
-- 记录搜索位于当前域名标题下方，支持关键字搜索与按解析类型筛选。筛选项来自当前厂商支持类型与当前记录实际类型（包含套餐实际返回的类型）。
+- 侧栏以树形结构展示云厂商账号与其域名，账号默认收起，点击账号节点或箭头均可展开/收起，可承载大量账号与域名；点击无域名的账号会选中该账号并清空当前域名，不会误展开或串到其他账号；厂商使用官方图标标识。
+- 权威 NS 检测：直连公共 DNS 解析器查询，按后缀边界匹配厂商（覆盖 Cloudflare、阿里云 DNS、阿里云 ESA、腾讯云 DNS、腾讯云 EdgeOne（teodns/edgeone/qeodns）、DNSPod、华为云、Porkbun、Hetzner、DigitalOcean、GoDaddy，并可识别宝塔 DNS 等外部 NS 平台），支持 10 分钟缓存与批量检测；归属以真实公共 DNS 查询结果为准，不以厂商接入状态代替。
+- 域名列表严格按各厂商 API 返回结果展示，不做跨厂商去重：同一域名可以同时出现在多个云厂商账号下，各条目独立保留并可分别管理解析记录；即使公网权威 NS 未指向该厂商，仍可修改该厂商内部的解析记录。已停用、暂停、待生效等状态的域名同样展示，并标注“已停用”“待生效”等状态徽章。
+- 域名筛选：全部 / 正常 / 未生效 / 已隐藏；支持手动隐藏与恢复；账号与域名均支持按名称、状态、厂商排序。权威 NS 与当前厂商不一致时标记“未生效”，并提示将 NS 修改为当前厂商的 DNS 服务器。域名列表每页数量默认 10 个，可在设置中调整。
+- 解析记录列表：记录值使用 Cloudflare Kumo `ClipboardText` 只读复制字段展示，支持单击选中文本、悬停查看完整值与一键复制；默认窗口尺寸下不出现横向滚动条。
+- 记录搜索位于当前域名标题下方，支持关键字搜索、按解析类型筛选与按线路树筛选；搜索、类型与线路筛选共同作用于当前记录列表。
+- 批量操作：记录表格支持复选框与“全选当前筛选结果”，可对全部记录或搜索/筛选结果批量修改（记录值、TTL、优先级、备注、线路、代理状态）或批量删除；留空字段保持不变。
+- 解析线路：仅支持解析线路的厂商（阿里云 DNS、腾讯云 DNS、DNSPod 等）显示线路列、线路筛选与线路表单字段；Cloudflare 等不支持线路的厂商隐藏线路列与线路筛选。线路列表按各厂商 API 返回的当前套餐可用线路构建：阿里云按 `FatherCode` 构建多级树，腾讯云优先使用 `DescribeRecordLineCategoryList` 按 `Useful`/`SubGroup` 构建，DNSPod 使用 `Record.Line.Category` 按 `useful`/`subgroup` 构建。线路筛选与记录表单使用可展开、可搜索的树形下拉（`LineTreeSelect`），一级按运营商/地区分组，展开后显示省级/区域线路，并支持关键字过滤。
 - 记录增删改：支持 A、AAAA、CNAME、TXT、MX、NS、SRV、CAA 及厂商扩展类型；TTL 支持任意正整数；保留厂商解析线路、Cloudflare 代理开关与备注。
 
 ### 安全与本地存储
@@ -29,15 +32,34 @@ AnyZone 是一个本地运行的跨平台 DNS 解析管理桌面客户端，基�
 - PIN 连续输错触发冷却锁定；闲置自动锁定同时由前端计时与后端会话校验执行。
 - 锁定后清空内存密钥与前端敏感状态；配置文件写入采用临时文件 + fsync + 重命名，并保留 `.bak` 备份用于损坏恢复。
 - 支持全局代理与单账号代理，HTTP/HTTPS/SOCKS5，按国内/海外厂商智能分流或全局代理；代理配置非法时直接报错，不会静默直连。
+- 配置导入导出：设置中支持将完整配置（设置与 AES 加密后的账号凭据）导出为 JSON 文件，或从 JSON 文件导入替换；导入成功后自动锁定应用，需要对应 PIN 解锁。
 
 ## 构建
 
+前端使用 React 19、Vite、Tailwind CSS v4 与 Cloudflare Kumo（基于 Base UI）。
+
 ```bash
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
+cd frontend
+npm ci
+npm run build
+cd ..
 go test ./...
-wails build
+wails build -tags webkit2_41
 ```
 
-前端为无构建步骤的原生 HTML/CSS/JS，位于 `frontend/`。
+Linux 使用 WebKitGTK 4.1 时需要 `-tags webkit2_41`（GitHub Actions 已按该参数构建）。`wails build` 会根据 `wails.json` 自动执行前端的 `npm ci` 与 `npm run build`，并将 `frontend/dist` 嵌入二进制。也可直接用 Go 构建：
+
+```bash
+go build -tags "desktop,production,webkit2_41" -ldflags "-X main.AppVersion=1.2.0" -o build/bin/anyzone .
+```
+
+前端开发预览：
+
+```bash
+cd frontend
+npm run dev
+```
 
 ## 目录结构
 
@@ -51,5 +73,5 @@ internal/core/security         PIN 派生与 AES-GCM 加解密
 internal/core/store            本地 JSON 存储与备份恢复
 internal/core/assets           内嵌应用图标与 Linux 桌面集成
 internal/provider              厂商元数据与各平台适配器
-frontend/                      原生前端界面
+frontend/                      React + Vite + Kumo 前端界面
 ```

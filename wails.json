@@ -2,8 +2,8 @@
   "$schema": "https://wails.io/schemas/config.v2.json",
   "name": "AnyZone",
   "outputfilename": "AnyZone",
-  "frontend:install": "",
-  "frontend:build": "",
+  "frontend:install": "npm ci",
+  "frontend:build": "npm run build",
   "frontend:dir": "frontend",
   "reloaddirs": "./frontend",
   "author": {
@@ -13,7 +13,7 @@
   "info": {
     "companyName": "AnyZone",
     "productName": "AnyZone",
-    "productVersion": "1.1.0",
+    "productVersion": "2.0.0",
     "copyright": "Copyright (c) 2026 AnyZone",
     "comments": "Universal DNS Management Desktop Client"
   }

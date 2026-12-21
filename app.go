@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +18,8 @@ import (
 	"anyzone/internal/core/security"
 	"anyzone/internal/core/store"
 	"anyzone/internal/provider"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // ZoneCheckReq 域名 NS 批量检测请求项
@@ -274,7 +278,6 @@ func (a *App) SaveSettings(newSettings config.Settings) error {
 	oldSettings.ProxyURL = newSettings.ProxyURL
 	oldSettings.AggregateAllDefault = newSettings.AggregateAllDefault
 	oldSettings.ZonePageSize = newSettings.ZonePageSize
-	oldSettings.AutoHideMismatchedNS = newSettings.AutoHideMismatchedNS
 	return a.store.SaveSettings(oldSettings)
 }
 
@@ -716,6 +719,72 @@ func (a *App) UpdateRecord(accountID, zoneID, zoneName string, r provider.Record
 	return p.UpdateRecord(ctx, zoneID, zoneName, r)
 }
 
+// BatchUpdateRecords 批量修改解析记录，返回与入参顺序一致的单条错误信息（空字符串表示成功）。
+func (a *App) BatchUpdateRecords(accountID, zoneID, zoneName string, records []provider.Record) ([]string, error) {
+	if _, err := a.checkUnlockedKey(); err != nil {
+		return nil, err
+	}
+	a.touchActivity()
+	p, err := a.getProviderForAccount(accountID)
+	if err != nil {
+		return nil, err
+	}
+	errs := make([]string, len(records))
+	if len(records) == 0 {
+		return errs, nil
+	}
+	sem := make(chan struct{}, 5)
+	var wg sync.WaitGroup
+	for i, rec := range records {
+		wg.Add(1)
+		go func(idx int, r provider.Record) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if _, updateErr := p.UpdateRecord(ctx, zoneID, zoneName, r); updateErr != nil {
+				errs[idx] = updateErr.Error()
+			}
+		}(i, rec)
+	}
+	wg.Wait()
+	return errs, nil
+}
+
+// BatchDeleteRecords 批量删除解析记录，返回与入参顺序一致的单条错误信息（空字符串表示成功）。
+func (a *App) BatchDeleteRecords(accountID, zoneID, zoneName string, recordIDs []string) ([]string, error) {
+	if _, err := a.checkUnlockedKey(); err != nil {
+		return nil, err
+	}
+	a.touchActivity()
+	p, err := a.getProviderForAccount(accountID)
+	if err != nil {
+		return nil, err
+	}
+	errs := make([]string, len(recordIDs))
+	if len(recordIDs) == 0 {
+		return errs, nil
+	}
+	sem := make(chan struct{}, 5)
+	var wg sync.WaitGroup
+	for i, id := range recordIDs {
+		wg.Add(1)
+		go func(idx int, recordID string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if delErr := p.DeleteRecord(ctx, zoneID, zoneName, recordID); delErr != nil {
+				errs[idx] = delErr.Error()
+			}
+		}(i, id)
+	}
+	wg.Wait()
+	return errs, nil
+}
+
 // DeleteRecord 删除一条解析记录
 func (a *App) DeleteRecord(accountID, zoneID, zoneName, recordID string) error {
 	a.touchActivity()
@@ -738,6 +807,88 @@ func (a *App) ResetApp() error {
 	a.mu.Unlock()
 
 	return a.store.Reset()
+}
+
+// ExportConfig 通过系统保存对话框导出完整配置（加密凭据与设置）。
+func (a *App) ExportConfig() (string, error) {
+	if _, err := a.checkUnlockedKey(); err != nil {
+		return "", err
+	}
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "导出 AnyZone 配置",
+		DefaultFilename: "anyzone-backup.json",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "JSON 配置文件", Pattern: "*.json"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(path) == "" {
+		return "", nil
+	}
+	raw, err := a.store.ExportJSON()
+	if err != nil {
+		return "", fmt.Errorf("生成配置导出内容失败: %w", err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		return "", fmt.Errorf("写入导出文件失败: %w", err)
+	}
+	return path, nil
+}
+
+// ImportConfig 通过系统打开对话框导入配置；成功后锁定会话，需使用导入配置的 PIN 解锁。
+func (a *App) ImportConfig() (string, error) {
+	if _, err := a.checkUnlockedKey(); err != nil {
+		return "", err
+	}
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "导入 AnyZone 配置",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "JSON 配置文件", Pattern: "*.json"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(path) == "" {
+		return "", nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("读取导入文件失败: %w", err)
+	}
+	data, err := store.ParseStoreData(raw)
+	if err != nil {
+		return "", err
+	}
+	if data.Settings.AutoLockMinutes < 0 || data.Settings.ZonePageSize < 0 {
+		return "", errors.New("配置文件中的设置数值无效")
+	}
+	if data.Settings.IsPinConfigured && (data.Settings.PinSalt == "" || data.Settings.PinVerifier == "") {
+		return "", errors.New("配置文件中的 PIN 安全信息不完整")
+	}
+	seen := make(map[string]bool, len(data.Accounts))
+	for _, acc := range data.Accounts {
+		if strings.TrimSpace(acc.ID) == "" || strings.TrimSpace(acc.Name) == "" || strings.TrimSpace(acc.Provider) == "" {
+			return "", errors.New("配置文件中的账号信息不完整")
+		}
+		if seen[acc.ID] {
+			return "", fmt.Errorf("配置文件中的账号 ID 重复: %s", acc.ID)
+		}
+		seen[acc.ID] = true
+		if _, ok := provider.GetProviderMeta(acc.Provider); !ok {
+			return "", fmt.Errorf("配置文件包含不受支持的厂商: %s", acc.Provider)
+		}
+		if strings.TrimSpace(acc.EncryptedCredentials) == "" {
+			return "", fmt.Errorf("账号 %q 缺少加密凭据", acc.Name)
+		}
+	}
+	if err := a.store.ReplaceData(data); err != nil {
+		return "", fmt.Errorf("保存导入配置失败: %w", err)
+	}
+	a.Lock()
+	return path, nil
 }
 
 // GetZoneLines 获取指定域名在对应云厂商套餐下所支持的全部解析线路列表

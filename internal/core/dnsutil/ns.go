@@ -26,9 +26,12 @@ var providerNSSuffixes = []struct {
 	Suffixes []string
 }{
 	{"cloudflare", []string{"cloudflare.com"}},
-	{"aliyun_esa", []string{"alidns.com", "hichina.com", "alibabadns.com", "alicloud-dns.com"}},
+	// 阿里云 ESA 的站点 NS 由 ESA 分配（如 male1-1.ialicdn.com），与云解析 DNS 的 alidns.com 区分。
+	{"aliyun_esa", []string{"ialicdn.com"}},
 	{"aliyun", []string{"alidns.com", "hichina.com", "alibabadns.com", "alicloud-dns.com"}},
-	{"tencent_edgeone", []string{"teodns.com", "teodns.net", "teodns.cn", "edgeone.ai", "edgeone.com", "edgeone.cn"}},
+	{"tencent_edgeone", []string{"teodns.com", "teodns.net", "teodns.cn", "qeodns.com", "edgeone.ai", "edgeone.com", "edgeone.cn"}},
+	// 宝塔 DNS 暂无适配器，仅用于识别 NS 归属并在界面标注。
+	{"baota", []string{"baotadns.com", "51dns.com"}},
 	{"dnspod", []string{"dnspod.net", "dnspod.com", "dnspod.cn"}},
 	{"tencent_cloud", []string{"dnspod.net", "dnspod.com", "dnspod.cn", "tencentcloud.com", "tencentcloud.net", "qcloud.com"}},
 	{"huawei", []string{"hwclouds-dns.com", "huaweicloud-dns.com", "hwclouds-dns.cn", "huaweicloud-dns.net"}},
@@ -36,6 +39,16 @@ var providerNSSuffixes = []struct {
 	{"hetzner", []string{"hetzner.com", "hetzner.de"}},
 	{"digitalocean", []string{"digitalocean.com"}},
 	{"godaddy", []string{"domaincontrol.com"}},
+}
+
+// detectProvider 按有序规则识别权威 NS 所属厂商。
+func detectProvider(nsList []string) string {
+	for _, item := range providerNSSuffixes {
+		if matchesAny(nsList, item.Suffixes) {
+			return item.Provider
+		}
+	}
+	return "other"
 }
 
 func nsMatches(ns, suffix string) bool {
@@ -161,13 +174,7 @@ func CheckDomainNS(ctx context.Context, domain string, expectedProvider string) 
 	res.ActualNS = nsList
 
 	// 1. 检测实际归属厂商（有序匹配，结果稳定）。
-	detected := "other"
-	for _, item := range providerNSSuffixes {
-		if matchesAny(nsList, item.Suffixes) {
-			detected = item.Provider
-			break
-		}
-	}
+	detected := detectProvider(nsList)
 
 	// 2. 判断是否匹配预期厂商。
 	matched := false

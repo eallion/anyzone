@@ -53,7 +53,6 @@ export namespace config {
 	    theme: string;
 	    aggregate_all_default: boolean;
 	    zone_page_size: number;
-	    auto_hide_mismatched_ns: boolean;
 	    hidden_zones: string[];
 	
 	    static createFrom(source: any = {}) {
@@ -73,7 +72,6 @@ export namespace config {
 	        this.theme = source["theme"];
 	        this.aggregate_all_default = source["aggregate_all_default"];
 	        this.zone_page_size = source["zone_page_size"];
-	        this.auto_hide_mismatched_ns = source["auto_hide_mismatched_ns"];
 	        this.hidden_zones = source["hidden_zones"];
 	    }
 	}
@@ -134,6 +132,62 @@ export namespace main {
 
 export namespace provider {
 	
+	export class LineInfo {
+	    id: string;
+	    key?: string;
+	    name: string;
+	    full_name?: string;
+	    children?: LineInfo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LineInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.key = source["key"];
+	        this.name = source["name"];
+	        this.full_name = source["full_name"];
+	        this.children = source["children"];
+	    }
+	}
+	export class ProviderMeta {
+	    key: string;
+	    name: string;
+	    short: string;
+	    group: string;
+	    cred_kind: string;
+	    supports_lines: boolean;
+	    supports_proxied: boolean;
+	    supports_comments: boolean;
+	    needs_region?: boolean;
+	    record_types: string[];
+	    ak_label?: string;
+	    sk_label?: string;
+	    help?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProviderMeta(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.name = source["name"];
+	        this.short = source["short"];
+	        this.group = source["group"];
+	        this.cred_kind = source["cred_kind"];
+	        this.supports_lines = source["supports_lines"];
+	        this.supports_proxied = source["supports_proxied"];
+	        this.supports_comments = source["supports_comments"];
+	        this.needs_region = source["needs_region"];
+	        this.record_types = source["record_types"];
+	        this.ak_label = source["ak_label"];
+	        this.sk_label = source["sk_label"];
+	        this.help = source["help"];
+	    }
+	}
 	export class Record {
 	    id: string;
 	    zone_id: string;
@@ -145,6 +199,8 @@ export namespace provider {
 	    priority?: number;
 	    proxied?: boolean;
 	    comment?: string;
+	    line?: string;
+	    line_name?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Record(source);
@@ -162,6 +218,8 @@ export namespace provider {
 	        this.priority = source["priority"];
 	        this.proxied = source["proxied"];
 	        this.comment = source["comment"];
+	        this.line = source["line"];
+	        this.line_name = source["line_name"];
 	    }
 	}
 	export class Zone {

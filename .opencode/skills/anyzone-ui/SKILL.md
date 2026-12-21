@@ -1,0 +1,75 @@
+---
+name: anyzone-ui
+description: AnyZone 前端界面布局、交互与视觉约束。修改 frontend/src 下任一界面文件前必须加载。
+---
+
+# AnyZone UI/UX 规范
+
+前端基于 Cloudflare Kumo（Base UI）组件库：对话框使用 `LayerDialog`，下拉使用 `Select`，表格使用 `Table layout="fixed"`，提示使用 `Toasty`，状态使用 `Badge`，表单使用 `Input`、`SensitiveInput`、`Switch`、`Radio.Group`、`Checkbox`，菜单使用 `DropdownMenu` 与 Base UI `ContextMenu`，侧栏筛选使用 `Tabs variant="underline"`，记录值使用 `ClipboardText`。不要用原生 `confirm()` 或自绘 div 下拉替代这些组件。
+
+## 必须保持的用户体验
+
+- 解析记录值使用 Kumo `ClipboardText` 呈现（内置复制按钮与复制反馈），文本外层加 `title` 展示完整值；不要再使用带 JS 全选逻辑的只读 `input`。
+- 复制功能需保留 `main.jsx` 中的 `navigator.clipboard` 回退（`window.runtime.ClipboardSetText` 与 `execCommand`），确保 Wails WebView 下可用。
+- 记录值列保持紧凑，默认窗口 1200×800 下不得出现横向滚动条。
+- 搜索框位于当前域名标题下方（记录工具栏），不放在顶部 header。
+- 搜索支持关键字过滤，并支持按解析类型筛选；类型选项匹配当前厂商支持值与当前记录实际类型，兼容 VIP/付费套餐额外类型。
+- 仅 `meta.supports_lines` 为真的厂商显示线路列、线路筛选与线路表单字段；线路列表完全来自当前域名 API 返回的套餐可用线路树（`LineInfo.children`），Cloudflare 等不支持线路的厂商必须隐藏线路列与线路筛选。
+- 线路选择与筛选使用 `src/components/LineTreeSelect.jsx`：基于 Kumo `Popover` 实现树形多级下拉，一级按运营商/地区分组，展开显示子线路，支持搜索框按关键字过滤全部层级，节点选中态与“全部线路 / 保持不变”空选项；不要使用扁平 `Select` 或单层 `Combobox` 展示上百条线路。新增线路来自 API，禁止在前端硬编码套餐线路表。`LineTreeSelect` 根容器不要写死 `width: 100%`，工具栏中使用固定宽度（约 184px）并保持 `shrink-0`，确保左侧搜索框可见。
+- 记录表格支持批量操作：每行首列复选框 + 工具栏下方“全选当前筛选结果”，批量修改（`BatchEditDialog`，留空字段保持不变，支持记录值/TTL/优先级/备注/线路树/代理状态）与批量删除（应用内确认对话框）。记录键使用 `recordKey`，搜索/类型/线路筛选结果变化时全选仅作用于当前筛选结果。
+- 统一控制列宽与容器最小宽度，任何列表、工具栏、对话框在默认窗口下都不能产生横向滚动。
+
+## 布局约束
+
+- `html, body` 高度 100%，`overflow: hidden`；应用壳使用 `height: 100vh` 纵向 flex。
+- 侧栏固定 304px（≤1000px 时 272px），主区域必须 `min-width: 0; min-height: 0`。
+- 侧栏为单栏树形结构：顶部是操作栏与 underline 筛选 Tabs，下方依次是“全部云厂商”和各账号节点；域名作为账号子节点默认收起，点击账号节点或箭头均可展开/收起；同一时间只允许展开一个云厂商账号（手风琴），展开新账号时自动收起其它账号，点击已展开账号则收起。
+- 账号节点使用厂商官方图标（`src/components/ProviderLogo.jsx` + `src/assets/providers/`），不要用 `CF`、`阿里`、`EO` 等文字缩写代替 logo；新增厂商时补充对应图标映射，未知厂商回退到通用图标。“全部云厂商”使用聚合图标而不是 `ALL` 文字。
+- `src/zoneTree.js` 严格按厂商 API 返回结果分组，不做跨厂商去重：同一域名可同时出现在多个账号下，每个条目保留独立的 NS 检测结果与解析记录操作。域名状态徽章依据 `zone.status` 标注“已停用”“待生效”等，已停用/暂停域名同样展示。NS 与当前厂商不一致时标记“未生效”并提示“请将 NS 修改为<厂商>的 DNS 服务器”，不自动隐藏。新增 NS 平台时同步更新 `internal/core/dnsutil/ns.go` 与 `src/utils.js` 的展示名。
+- 侧栏点击无域名的账号必须清空当前选中域名并显示“未选择域名”，不能继续展示其他账号的域名；点击账号节点展开/收起时，仅从收起变为展开的瞬间选中该账号。
+- 云厂商展开的域名列表不使用左侧竖线与横向分隔线；每个域名条目使用独立圆角边框（`1px solid var(--color-kumo-line)`）区分，选中态改为品牌色边框 + 信息色背景，不靠叠加分隔线。展开列表顶部留出与域名间距一致的间距（账号节点下方与首个域名之间约 6px）。
+- 表格使用 `table-layout: fixed` 与 `colgroup` 固定列宽；内容溢出用省略号或 `ClipboardText` 截断。
+- 记录表列宽参考：选择 40px、类型 62px、主机记录 14%、记录值自适应、线路 84px（仅支持线路厂商）、TTL 58px、代理 72px、备注 104px、操作 88px；备注列隐藏通过 `.col-comment-cell` 类控制，避免列数变化时 nth-child 错位。默认窗口 1200×800 与最小 960×640 均不得出现横向滚动。
+- 表格容器仅允许纵向滚动，禁止横向滚动。
+- 对话框使用 Kumo `LayerDialog`（Base UI），内容最大高度受视口限制，内部滚动。
+- 设置面板所有分组上下单列顺序排列，不使用左右两栏；每个分组四周边距均衡（上下左右约 14~16px），`legend` 文字只留 0~2px 水平内边距，避免上边框缺口过大。`fieldset.settings-section` 必须保持块级布局，内部用 `.settings-section-body` 纵向排布，不能用 flex 布局 fieldset，否则 Chromium/WebKit 会把 `legend` 缺口算得过大。设置表单加 `settings-dialog` 类，并通过 `[role="dialog"]:has(.settings-dialog) .ring-kumo-fill { box-shadow: none !important; }` 移除 Kumo 内层 Primary 卡片 ring，避免设置弹窗左侧出现截断竖线。
+- 设置中的“修改 PIN”“恢复全部已隐藏域名”使用默认（base）尺寸按钮，不使用 `size="sm"`；“导入配置 / 导出配置”按钮放在“配置备份”分组中，导入前弹出应用内确认，导入后应用锁定并回到解锁界面。
+- 修改 PIN 表单放在独立的 `.settings-subcard` 内纵向排列字段（原 PIN、新 PIN、操作按钮），输入框设置 `w-full` 且允许收缩；不要把长标签密码输入框并排塞进双列窄网格。
+- 网格内输入框统一 `width: 100%; min-width: 0`，避免原生 input 最小宽度撑破列宽。
+
+## 组件与交互规范
+
+- 图标按钮和关闭按钮必须提供 `title` 或 `aria-label`。
+- 所有可点击元素（原生 button、`role="button"`、Tabs、菜单项、账号节点、域名节点、树形展开按钮）必须显示 `cursor: pointer`，禁用状态显示 `cursor: not-allowed`；文本选择使用 `cursor: text`。
+- 搜索输入防抖 120ms；刷新域名列表使用请求序号（`zonesReq`），切换域名记录使用 `recordsReq`，过期响应直接丢弃。
+- 所有保存、测试、删除、解锁操作必须有 busy/disabled 状态。
+- 危险操作使用应用内 `confirmDialog`，不用原生 `confirm()`。
+- 提示使用 toast（Kumo `Toasty` + `toast.js` 的 `notify`）；`styles.css` 中通过 `[data-kumo-part="surface"]` 为提示卡片提供不透明表面、边框与阴影，避免深色模式下 toast 与背景融为一体。
+- 错误提示停留更久，容器带 `aria-live="polite"`。
+- 支持 `Ctrl+F` 聚焦记录搜索、`Ctrl+L` 立即锁定、`Esc` 关闭右键菜单。
+- 自动锁定同时由前端空闲计时与后端会话校验执行。
+
+## 视觉规范
+
+- 颜色、圆角、字体通过 `:root` CSS 变量定义；暗色与浅色主题必须同步维护。
+- 保持根字号 16px（Kumo rem 基准），正文 14px、行高 1.6；不要缩小根字号，否则会把 Kumo 组件整体压扁。
+- 侧栏宽度 304px（窄窗口 272px），顶栏 56px，主区域内边距 22px；表格单元格内边距 11×12px，避免拥挤。
+- 表格在容器宽度不足 760px 时隐藏备注列，保证默认 1200px 与最小 960px 窗口均无横向滚动。
+- 启动前通过 head 内联脚本读取 `localStorage.anyzone_theme`，避免主题闪烁。
+- 字体栈包含中文系统字体；DNS 记录值与输入框使用等宽字体。
+- 深色模式侧栏使用 Kumo token：背景 `--color-kumo-base`，选中项使用 `--color-kumo-info-tint` + `--color-kumo-brand` 边框，滚动条使用 8px 细圆角滑块与 `--color-kumo-line`，不要使用会形成粗重灰条的旧式滚动条样式。
+- Toast 卡片表面使用 `--color-kumo-control`，深色/浅色下都必须与底层内容清晰分离。
+- 禁止使用 emoji 作为图标或文案；使用文字或内联 SVG。
+- 避免大面积 `backdrop-filter: blur`、全局 mousemove 动画等软件渲染下高开销效果。
+- 必须提供 `:focus-visible` 焦点样式与 `prefers-reduced-motion` 降级。
+
+## 修改后检查清单
+
+1. `cd frontend && npm run build` 通过，且无未捕获运行时报错。
+2. 1200×800 下 `document.documentElement.scrollWidth === clientWidth`。
+3. 记录值使用 Kumo `ClipboardText`，复制按钮可用且复制后出现反馈。
+4. 搜索栏位于域名标题下方，类型筛选使用 Kumo `Select`，选项包含厂商支持类型与记录实际类型；支持线路的厂商显示树形可搜索线路筛选，不支持的厂商隐藏线路列与线路筛选；批量选择/批量修改/批量删除在全部记录与搜索/筛选结果下可用。
+5. 暗色/浅色主题、锁定流程、账号与记录弹窗可正常打开和关闭；侧栏筛选为 underline Tabs 且无外层分段容器；点击账号节点可展开/收起、点击空账号清空选中域名、同一域名可在多个账号下同时显示、停用域名有状态徽章；未生效域名不被自动隐藏且有 NS 修改提示。
+6. 不引入原生 `confirm()`、emoji 或未转义的 `innerHTML` 拼接；React 渲染默认转义，禁止 `dangerouslySetInnerHTML`。
+7. 侧栏、表格、弹窗中所有可点击元素的光标为 `pointer`，禁用控件为 `not-allowed`。
+8. 厂商 logo 使用官方图标而非文字缩写；toast 卡片在深色/浅色模式下均有清晰表面与边框；修改 PIN 面板在窄列中不溢出。

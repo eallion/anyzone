@@ -93,6 +93,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install Linux Dependencies
         run: |
@@ -100,10 +102,18 @@ jobs:
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev build-essential wget file
 
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
 
       - name: Install nfpm (Packaging tool)
         run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build Frontend
+        working-directory: frontend
+        run: npm run build
 
       - name: Build Application Binary
         run: |
@@ -115,7 +125,7 @@ jobs:
             c.info.productVersion = '${{ needs.prep.outputs.semver_clean }}';
             fs.writeFileSync('wails.json', JSON.stringify(c, null, 2));
           "
-          wails build -platform linux/${{ matrix.arch }} -tags webkit2_41 -ldflags "-X main.AppVersion=${VERSION}" -o anyzone
+          wails build -platform linux/${{ matrix.arch }} -skipbindings -s -tags webkit2_41 -ldflags "-X main.AppVersion=${VERSION}" -o anyzone
 
       - name: Package Linux Distributions
         run: |
@@ -186,13 +196,23 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install NSIS
         if: matrix.arch == 'amd64'
         run: choco install nsis -y
 
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build Frontend
+        working-directory: frontend
+        run: npm run build
 
       - name: Build Windows Installer & Executable
         shell: bash
@@ -211,7 +231,7 @@ jobs:
             c.info.productVersion = '${{ needs.prep.outputs.semver_clean }}';
             fs.writeFileSync('wails.json', JSON.stringify(c, null, 2));
           "
-          wails build -platform windows/${ARCH} ${BUILD_FLAGS} -ldflags "-X main.AppVersion=${VERSION}" -o anyzone.exe
+          wails build -platform windows/${ARCH} ${BUILD_FLAGS} -skipbindings -s -ldflags "-X main.AppVersion=${VERSION}" -o anyzone.exe
 
           # 1. 直接输出独立可执行文件 .exe 到根目录供下载
           cp build/bin/anyzone.exe anyzone_${VERSION}_windows_${ARCH}.exe
@@ -248,11 +268,21 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install Wails CLI & create-dmg
         run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@latest
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
           brew install create-dmg
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build Frontend
+        working-directory: frontend
+        run: npm run build
 
       - name: Build and Package macOS Apps
         run: |
@@ -267,7 +297,7 @@ jobs:
           "
 
           # 1. 编译并打包 Apple Silicon (ARM64) 原生版本
-          wails build -platform darwin/arm64 -ldflags "-X main.AppVersion=${VERSION}" -o anyzone
+          wails build -platform darwin/arm64 -skipbindings -s -ldflags "-X main.AppVersion=${VERSION}" -o anyzone
           create-dmg \
             --volname "AnyZone" \
             --window-pos 200 120 \
@@ -281,7 +311,7 @@ jobs:
           rm -rf build/bin/anyzone.app
 
           # 2. 编译并打包 Universal (通用二进制，包含 ARM64 和 Intel x86_64)
-          wails build -platform darwin/universal -ldflags "-X main.AppVersion=${VERSION}" -o anyzone
+          wails build -platform darwin/universal -skipbindings -s -ldflags "-X main.AppVersion=${VERSION}" -o anyzone
           create-dmg \
             --volname "AnyZone" \
             --window-pos 200 120 \

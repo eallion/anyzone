@@ -1,5 +1,9 @@
 # Build & Packaging
 /build/bin/
+/frontend/node_modules/
+/frontend/package.json.md5
+/frontend/dist/
+
 /anyzone
 /AnyZone
 /appimagetool
