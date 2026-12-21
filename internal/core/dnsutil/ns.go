@@ -4,50 +4,126 @@ import (
 	"context"
 	"net"
 	"strings"
+	"sync"
 	"time"
 )
 
 // NSCheckResult 域名权威 NS 检测结果
 type NSCheckResult struct {
-	AccountID        string   `json:"account_id,omitempty"`       // 归属账号 ID，实现多厂商多账号同名域名严格隔离
-	ExpectedProvider string   `json:"expected_provider,omitempty"`// 预期的云厂商类型
+	AccountID        string   `json:"account_id,omitempty"`
+	ExpectedProvider string   `json:"expected_provider,omitempty"`
 	Domain           string   `json:"domain"`
-	ActualNS         []string `json:"actual_ns"`          // 公网查询到的权威 Name Servers
-	IsMatched        bool     `json:"is_matched"`         // 是否与当前云厂商匹配
-	DetectedProvider string   `json:"detected_provider"`  // 识别出的实际托管商名称
-	Status           string   `json:"status"`             // matched, mismatched, query_failed, unknown
+	ActualNS         []string `json:"actual_ns"`
+	IsMatched        bool     `json:"is_matched"`
+	DetectedProvider string   `json:"detected_provider"`
+	Status           string   `json:"status"` // matched, mismatched, query_failed, unknown
 	ErrorMessage     string   `json:"error_message,omitempty"`
 }
 
-// 常见云厂商与权威 NS 特征库
-var providerNSSuffixes = map[string][]string{
-	"cloudflare":       {"cloudflare.com"},
-	"aliyun":           {"alidns.com", "hichina.com", "alibaba.com", "alibabadns.com", "alicloud.com", "alicloud-dns.com"},
-	"aliyun_esa":       {"alidns.com", "hichina.com", "alibaba.com", "alibabadns.com", "alicloud.com", "alicloud-dns.com"},
-	"dnspod":           {"dnspod.net", "dnspod.com", "dnspod.cn", "tencentcloud.com", "tencentcloud.net", "tencent.com", "qcloud.com"},
-	"tencent_cloud":    {"dnspod.net", "dnspod.com", "dnspod.cn", "tencentcloud.com", "tencentcloud.net", "tencent.com", "qcloud.com"},
-	"tencent_edgeone":  {"teodns.com", "teodns.net", "teodns.cn", "edgeone.ai", "edgeone.com", "edgeone.cn", "dnspod.net", "dnspod.com", "dnspod.cn", "tencentcloud.com", "tencentcloud.net", "tencent.com", "qcloud.com"},
-	"huawei":           {"hwclouds-dns.com", "huaweicloud-dns.com", "hwclouds-dns.cn", "huaweicloud-dns.net"},
-	"volcengine":       {"volces.com", "volcengine.com"},
-	"baidu":            {"bdydns.com", "baidubce.com"},
-	"aws_route53":      {"awsdns"},
-	"gcp_dns":          {"googledomains.com"},
-	"azure_dns":        {"azure-dns.com", "azure-dns.net"},
-	"oci_dns":          {"oraclecloud.com"},
-	"porkbun":          {"porkbun.com"},
-	"hetzner":          {"hetzner.com", "hetzner.de"},
-	"digitalocean":     {"digitalocean.com"},
-	"godaddy":          {"domaincontrol.com"},
-	"namecheap":        {"registrar-servers.com"},
-	"dnsimple":         {"dnsimple.com"},
-	"bunny":            {"b-cdn.net", "bunny.net"},
-	"desec":            {"desec.io"},
-	"powerdns":         {}, // 自建私有，不限特定公网后缀
-	"bind9_rfc2136":    {},
-	"adguard_home":     {},
+// providerNSSuffixes 常见云厂商权威 NS 后缀（按优先级有序匹配，避免 map 迭代造成结果不确定）。
+var providerNSSuffixes = []struct {
+	Provider string
+	Suffixes []string
+}{
+	{"cloudflare", []string{"cloudflare.com"}},
+	{"aliyun_esa", []string{"alidns.com", "hichina.com", "alibabadns.com", "alicloud-dns.com"}},
+	{"aliyun", []string{"alidns.com", "hichina.com", "alibabadns.com", "alicloud-dns.com"}},
+	{"tencent_edgeone", []string{"teodns.com", "teodns.net", "teodns.cn", "edgeone.ai", "edgeone.com", "edgeone.cn"}},
+	{"dnspod", []string{"dnspod.net", "dnspod.com", "dnspod.cn"}},
+	{"tencent_cloud", []string{"dnspod.net", "dnspod.com", "dnspod.cn", "tencentcloud.com", "tencentcloud.net", "qcloud.com"}},
+	{"huawei", []string{"hwclouds-dns.com", "huaweicloud-dns.com", "hwclouds-dns.cn", "huaweicloud-dns.net"}},
+	{"porkbun", []string{"porkbun.com"}},
+	{"hetzner", []string{"hetzner.com", "hetzner.de"}},
+	{"digitalocean", []string{"digitalocean.com"}},
+	{"godaddy", []string{"domaincontrol.com"}},
 }
 
-// CheckDomainNS 查询并核验域名的权威 Name Server
+func nsMatches(ns, suffix string) bool {
+	return ns == suffix || strings.HasSuffix(ns, "."+suffix)
+}
+
+func matchesAny(nsList []string, suffixes []string) bool {
+	for _, ns := range nsList {
+		for _, s := range suffixes {
+			if nsMatches(ns, s) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var (
+	nsCacheMu sync.Mutex
+	nsCache   = map[string]nsCacheEntry{}
+)
+
+type nsCacheEntry struct {
+	hosts []string
+	err   error
+	at    time.Time
+}
+
+const nsCacheTTL = 10 * time.Minute
+
+var publicResolvers = []string{"223.5.5.5:53", "1.1.1.1:53", "8.8.8.8:53"}
+
+// lookupNS 直接向公共解析器查询权威 NS，避免受本机 hosts/VPN/本地 DNS 配置影响，并带 10 分钟缓存。
+func lookupNS(ctx context.Context, domain string) ([]string, error) {
+	nsCacheMu.Lock()
+	if entry, ok := nsCache[domain]; ok {
+		ttl := nsCacheTTL
+		if entry.err != nil {
+			ttl = 30 * time.Second
+		}
+		if time.Since(entry.at) < ttl {
+			nsCacheMu.Unlock()
+			return entry.hosts, entry.err
+		}
+	}
+	nsCacheMu.Unlock()
+
+	var lastErr error
+	var hosts []string
+	for _, server := range publicResolvers {
+		addr := server
+		resolver := &net.Resolver{
+			PreferGo: true,
+			Dial: func(dialCtx context.Context, network, _ string) (net.Conn, error) {
+				d := net.Dialer{Timeout: 2 * time.Second}
+				proto := "udp"
+				if strings.HasPrefix(network, "tcp") {
+					proto = "tcp"
+				}
+				return d.DialContext(dialCtx, proto, addr)
+			},
+		}
+		queryCtx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+		nss, err := resolver.LookupNS(queryCtx, domain)
+		cancel()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		for _, ns := range nss {
+			host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(ns.Host), "."))
+			if host != "" {
+				hosts = append(hosts, host)
+			}
+		}
+		if len(hosts) > 0 {
+			lastErr = nil
+			break
+		}
+	}
+
+	nsCacheMu.Lock()
+	nsCache[domain] = nsCacheEntry{hosts: hosts, err: lastErr, at: time.Now()}
+	nsCacheMu.Unlock()
+	return hosts, lastErr
+}
+
+// CheckDomainNS 查询并核验域名的权威 Name Server。
 func CheckDomainNS(ctx context.Context, domain string, expectedProvider string) NSCheckResult {
 	res := NSCheckResult{
 		Domain:           domain,
@@ -55,14 +131,14 @@ func CheckDomainNS(ctx context.Context, domain string, expectedProvider string) 
 		Status:           "unknown",
 	}
 
-	cleanDomain := strings.TrimSuffix(strings.TrimSpace(domain), ".")
+	cleanDomain := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(domain), "."))
 	if cleanDomain == "" {
 		res.Status = "query_failed"
 		res.ErrorMessage = "域名为空"
 		return res
 	}
 
-	// 自建私有 DNS，无需也无法通过公网 NS 规则判断
+	// 私有/自建 DNS 无法通过公网 NS 归属判断。
 	if expectedProvider == "powerdns" || expectedProvider == "bind9_rfc2136" || expectedProvider == "adguard_home" {
 		res.IsMatched = true
 		res.Status = "matched"
@@ -70,79 +146,46 @@ func CheckDomainNS(ctx context.Context, domain string, expectedProvider string) 
 		return res
 	}
 
-	// 创建带超时的 DNS 解析器，使用公共权威解析
-	resolver := &net.Resolver{
-		PreferGo: true,
-	}
-
-	queryCtx, cancel := context.WithTimeout(ctx, 3500*time.Millisecond)
-	defer cancel()
-
-	nss, err := resolver.LookupNS(queryCtx, cleanDomain)
+	nsList, err := lookupNS(ctx, cleanDomain)
 	if err != nil {
 		res.Status = "query_failed"
 		res.ErrorMessage = err.Error()
-		// 查询失败时不盲目判死刑，保留原有可用性
-		res.IsMatched = true
-		return res
-	}
-
-	var nsList []string
-	for _, ns := range nss {
-		host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(ns.Host), "."))
-		if host != "" {
-			nsList = append(nsList, host)
-		}
-	}
-	res.ActualNS = nsList
-
-	if len(nsList) == 0 {
-		res.Status = "query_failed"
-		res.ErrorMessage = "未查到公网权威 NS 记录"
 		res.IsMatched = false
 		return res
 	}
+	if len(nsList) == 0 {
+		res.Status = "query_failed"
+		res.ErrorMessage = "未查到公网权威 NS 记录"
+		return res
+	}
+	res.ActualNS = nsList
 
-	// 1. 判断是否匹配预期厂商
-	expectedPatterns, hasProvider := providerNSSuffixes[expectedProvider]
-	matched := false
-	if hasProvider && len(expectedPatterns) > 0 {
-		for _, ns := range nsList {
-			for _, pat := range expectedPatterns {
-				if strings.Contains(ns, pat) {
-					matched = true
-					break
-				}
-			}
-			if matched {
-				break
-			}
+	// 1. 检测实际归属厂商（有序匹配，结果稳定）。
+	detected := "other"
+	for _, item := range providerNSSuffixes {
+		if matchesAny(nsList, item.Suffixes) {
+			detected = item.Provider
+			break
 		}
-	} else {
-		// 没有预设规则的未知厂商，默认信任
+	}
+
+	// 2. 判断是否匹配预期厂商。
+	matched := false
+	foundExpected := false
+	for _, item := range providerNSSuffixes {
+		if item.Provider == expectedProvider {
+			foundExpected = true
+			matched = matchesAny(nsList, item.Suffixes)
+			break
+		}
+	}
+	if !foundExpected {
+		// 没有预设 NS 规则的厂商（自建/未知）默认信任。
 		matched = true
 	}
 
 	res.IsMatched = matched
-
-	// 2. 尝试从公网 NS 中识别出实际是哪家厂商
-	detected := "other"
-	for pKey, pats := range providerNSSuffixes {
-		for _, ns := range nsList {
-			for _, pat := range pats {
-				if strings.Contains(ns, pat) {
-					detected = pKey
-					break
-				}
-			}
-			if detected != "other" {
-				break
-			}
-		}
-		if detected != "other" {
-			break
-		}
-	}
+	res.DetectedProvider = detected
 	if matched {
 		res.Status = "matched"
 		if expectedProvider != "" {
@@ -151,6 +194,5 @@ func CheckDomainNS(ctx context.Context, domain string, expectedProvider string) 
 	} else {
 		res.Status = "mismatched"
 	}
-
 	return res
 }

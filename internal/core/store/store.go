@@ -84,11 +84,21 @@ func (s *Store) load() error {
 		return err
 	}
 
-	var data StoreData
+	data := StoreData{Settings: config.DefaultSettings(), Accounts: make([]config.Account, 0)}
 	if err := json.Unmarshal(raw, &data); err != nil {
+		backup, bakErr := os.ReadFile(s.filePath + ".bak")
+		if bakErr == nil {
+			recovered := StoreData{Settings: config.DefaultSettings(), Accounts: make([]config.Account, 0)}
+			if json.Unmarshal(backup, &recovered) == nil {
+				s.data = recovered
+				return s.save()
+			}
+		}
 		return err
 	}
-
+	if data.Accounts == nil {
+		data.Accounts = make([]config.Account, 0)
+	}
 	s.data = data
 	return nil
 }
@@ -104,24 +114,57 @@ func (s *Store) save() error {
 		return err
 	}
 
+	if oldRaw, err := os.ReadFile(s.filePath); err == nil && len(oldRaw) > 0 {
+		_ = os.WriteFile(s.filePath+".bak", oldRaw, 0600)
+	}
 	tmpPath := s.filePath + ".tmp"
-	if err := os.WriteFile(tmpPath, raw, 0600); err != nil {
+	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmpPath, s.filePath)
+	if _, err := f.Write(raw); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, s.filePath); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	return nil
+}
+
+func cloneSettings(in config.Settings) config.Settings {
+	out := in
+	out.HiddenZones = append([]string{}, in.HiddenZones...)
+	return out
 }
 
 func (s *Store) GetSettings() config.Settings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.data.Settings
+	return cloneSettings(s.data.Settings)
 }
 
 func (s *Store) SaveSettings(settings config.Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.data.Settings = settings
-	return s.save()
+	old := s.data.Settings
+	s.data.Settings = cloneSettings(settings)
+	if err := s.save(); err != nil {
+		s.data.Settings = old
+		return err
+	}
+	return nil
 }
 
 // SaveAll 原子更新全局设置与账号列表，避免密钥更新与密文落盘不一致
@@ -154,8 +197,14 @@ func (s *Store) ListAccounts() []config.Account {
 func (s *Store) AddAccount(acc config.Account) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.data.Accounts = append(s.data.Accounts, acc)
-	return s.save()
+	old := s.data.Accounts
+	next := append(append([]config.Account{}, old...), acc)
+	s.data.Accounts = next
+	if err := s.save(); err != nil {
+		s.data.Accounts = old
+		return err
+	}
+	return nil
 }
 
 func (s *Store) UpdateAccount(acc config.Account) error {
@@ -163,8 +212,13 @@ func (s *Store) UpdateAccount(acc config.Account) error {
 	defer s.mu.Unlock()
 	for i, a := range s.data.Accounts {
 		if a.ID == acc.ID {
+			old := s.data.Accounts[i]
 			s.data.Accounts[i] = acc
-			return s.save()
+			if err := s.save(); err != nil {
+				s.data.Accounts[i] = old
+				return err
+			}
+			return nil
 		}
 	}
 	return os.ErrNotExist
@@ -173,14 +227,19 @@ func (s *Store) UpdateAccount(acc config.Account) error {
 func (s *Store) DeleteAccount(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	filtered := make([]config.Account, 0, len(s.data.Accounts))
-	for _, a := range s.data.Accounts {
+	old := s.data.Accounts
+	filtered := make([]config.Account, 0, len(old))
+	for _, a := range old {
 		if a.ID != id {
 			filtered = append(filtered, a)
 		}
 	}
 	s.data.Accounts = filtered
-	return s.save()
+	if err := s.save(); err != nil {
+		s.data.Accounts = old
+		return err
+	}
+	return nil
 }
 
 // Reset 清空全部数据与设置，恢复到初始未设置 PIN 状态

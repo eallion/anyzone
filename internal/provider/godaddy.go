@@ -76,24 +76,21 @@ type gdDomainItem struct {
 }
 
 func (p *GoDaddyProvider) ListZones(ctx context.Context) ([]Zone, error) {
-	body, err := p.doRequest(ctx, http.MethodGet, "/domains?limit=100", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var items []gdDomainItem
-	if err := json.Unmarshal(body, &items); err != nil {
-		return nil, err
-	}
-
-	zones := make([]Zone, len(items))
-	for i, d := range items {
-		zones[i] = Zone{
-			ID:        d.Domain,
-			Name:      d.Domain,
-			Status:    d.Status,
-			Provider:  "godaddy",
-			AccountID: p.accountID,
+	zones := make([]Zone, 0)
+	for offset := 0; offset < 100000; offset += 100 {
+		body, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("/domains?limit=100&offset=%d", offset), nil)
+		if err != nil {
+			return nil, err
+		}
+		var items []gdDomainItem
+		if err := json.Unmarshal(body, &items); err != nil {
+			return nil, err
+		}
+		for _, d := range items {
+			zones = append(zones, Zone{ID: d.Domain, Name: d.Domain, Status: d.Status, Provider: "godaddy", AccountID: p.accountID})
+		}
+		if len(items) < 100 {
+			break
 		}
 	}
 	return zones, nil

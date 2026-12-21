@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -49,8 +51,20 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) touchActivity() {
+	minutes := a.store.GetSettings().AutoLockMinutes
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if len(a.sessionKey) == 0 {
+		return
+	}
+	if minutes > 0 && !a.lastActive.IsZero() && time.Since(a.lastActive) > time.Duration(minutes)*time.Minute {
+		for i := range a.sessionKey {
+			a.sessionKey[i] = 0
+		}
+		a.sessionKey = nil
+		a.lastActive = time.Time{}
+		return
+	}
 	a.lastActive = time.Now()
 }
 
@@ -65,7 +79,11 @@ func (a *App) IsUnlocked() bool {
 func (a *App) Lock() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	for i := range a.sessionKey {
+		a.sessionKey[i] = 0
+	}
 	a.sessionKey = nil
+	a.lastActive = time.Time{}
 }
 
 // IsPinConfigured 检查是否已经设置过 PIN
@@ -205,11 +223,21 @@ func (a *App) ChangePin(oldPin, newPin string) error {
 }
 
 func (a *App) checkUnlockedKey() ([]byte, error) {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
+	minutes := a.store.GetSettings().AutoLockMinutes
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	if len(a.sessionKey) == 0 {
 		return nil, errors.New("软件已锁定，请先输入 PIN 码解锁")
 	}
+	if minutes > 0 && !a.lastActive.IsZero() && time.Since(a.lastActive) > time.Duration(minutes)*time.Minute {
+		for i := range a.sessionKey {
+			a.sessionKey[i] = 0
+		}
+		a.sessionKey = nil
+		a.lastActive = time.Time{}
+		return nil, errors.New("长时间无操作，软件已自动锁定，请重新输入 PIN 码解锁")
+	}
+	a.lastActive = time.Now()
 	return a.sessionKey, nil
 }
 
@@ -221,23 +249,43 @@ func (a *App) GetSettings() config.Settings {
 	return s
 }
 
-// SaveSettings 更新配置
+// SaveSettings 更新配置（隐藏域名仅通过 ToggleHideZone / RestoreAllHiddenZones 修改，避免被设置保存覆盖）
 func (a *App) SaveSettings(newSettings config.Settings) error {
+	if _, err := a.checkUnlockedKey(); err != nil {
+		return err
+	}
 	oldSettings := a.store.GetSettings()
+	if newSettings.AutoLockMinutes < 0 {
+		return errors.New("自动锁定时间不能为负数")
+	}
+	if newSettings.ZonePageSize < 0 {
+		return errors.New("分页数量不能为负数")
+	}
+	switch newSettings.Theme {
+	case config.ThemeAuto, config.ThemeLight, config.ThemeDark:
+		oldSettings.Theme = newSettings.Theme
+	}
+	switch newSettings.ProxyRouting {
+	case config.ProxyRoutingSmart, config.ProxyRoutingAll:
+		oldSettings.ProxyRouting = newSettings.ProxyRouting
+	}
 	oldSettings.AutoLockMinutes = newSettings.AutoLockMinutes
 	oldSettings.ProxyEnabled = newSettings.ProxyEnabled
 	oldSettings.ProxyURL = newSettings.ProxyURL
-	oldSettings.ProxyRouting = newSettings.ProxyRouting
-	oldSettings.Theme = newSettings.Theme
 	oldSettings.AggregateAllDefault = newSettings.AggregateAllDefault
-	if newSettings.ZonePageSize > 0 {
-		oldSettings.ZonePageSize = newSettings.ZonePageSize
-	}
+	oldSettings.ZonePageSize = newSettings.ZonePageSize
 	oldSettings.AutoHideMismatchedNS = newSettings.AutoHideMismatchedNS
-	if newSettings.HiddenZones != nil {
-		oldSettings.HiddenZones = newSettings.HiddenZones
-	}
 	return a.store.SaveSettings(oldSettings)
+}
+
+// RestoreAllHiddenZones 恢复全部手动隐藏的域名
+func (a *App) RestoreAllHiddenZones() error {
+	if _, err := a.checkUnlockedKey(); err != nil {
+		return err
+	}
+	settings := a.store.GetSettings()
+	settings.HiddenZones = []string{}
+	return a.store.SaveSettings(settings)
 }
 
 // ListAccounts 获取已保存的账号列表（密文不向前端透出明文凭据）
@@ -262,13 +310,27 @@ func (a *App) AddAccount(name, providerType, credsJSON, customProxy string) (*co
 	}
 	a.touchActivity()
 
+	if v, ok := provider.GetProviderMeta(providerType); !ok || v.Key == "" {
+		return nil, errors.New("暂不支持该 DNS 厂商")
+	}
+	if name == "" {
+		return nil, errors.New("账号名称不能为空")
+	}
+	var creds config.Credentials
+	if err := json.Unmarshal([]byte(credsJSON), &creds); err != nil {
+		return nil, fmt.Errorf("凭据参数格式错误: %w", err)
+	}
 	encrypted, err := security.Encrypt(key, []byte(credsJSON))
 	if err != nil {
 		return nil, fmt.Errorf("凭据加密失败: %w", err)
 	}
 
+	idBytes := make([]byte, 8)
+	if _, err := rand.Read(idBytes); err != nil {
+		return nil, err
+	}
 	acc := config.Account{
-		ID:                   fmt.Sprintf("acc_%d", time.Now().UnixNano()),
+		ID:                   "acc_" + hex.EncodeToString(idBytes),
 		Name:                 name,
 		Provider:             providerType,
 		EncryptedCredentials: encrypted,
@@ -366,9 +428,11 @@ func (a *App) UpdateAccount(id, name, providerType, credsJSON, customProxy strin
 	return a.store.UpdateAccount(updated)
 }
 
-// TestAccountConnection 测试凭据可用性
+// TestAccountConnection 测试尚未保存的凭据可用性
 func (a *App) TestAccountConnection(providerType, credsJSON string) error {
-	a.touchActivity()
+	if _, err := a.checkUnlockedKey(); err != nil {
+		return err
+	}
 
 	var creds config.Credentials
 	if err := json.Unmarshal([]byte(credsJSON), &creds); err != nil {
@@ -688,6 +752,23 @@ func (a *App) GetZoneLines(accountID, zoneID, zoneName string) ([]provider.LineI
 	defer cancel()
 
 	return p.GetSupportLines(ctx, zoneID, zoneName)
+}
+
+// GetProviderMetas 返回受支持厂商的元数据（能力与支持记录类型）
+func (a *App) GetProviderMetas() []provider.ProviderMeta {
+	return provider.GetProviderMetas()
+}
+
+// TestAccountByID 在后端直接测试已保存账号的连通性，避免明文凭据往返前端
+func (a *App) TestAccountByID(accountID string) error {
+	a.touchActivity()
+	p, err := a.getProviderForAccount(accountID)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	return p.TestConnection(ctx)
 }
 
 // GetAppVersion 返回当前运行的应用编译版本号

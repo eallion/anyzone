@@ -76,24 +76,21 @@ type doDomainListResp struct {
 }
 
 func (p *DigitalOceanProvider) ListZones(ctx context.Context) ([]Zone, error) {
-	body, err := p.doRequest(ctx, http.MethodGet, "/domains?per_page=100", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var parsed doDomainListResp
-	if err := json.Unmarshal(body, &parsed); err != nil {
-		return nil, err
-	}
-
-	zones := make([]Zone, len(parsed.Domains))
-	for i, d := range parsed.Domains {
-		zones[i] = Zone{
-			ID:        d.Name,
-			Name:      d.Name,
-			Status:    "active",
-			Provider:  "digitalocean",
-			AccountID: p.accountID,
+	zones := make([]Zone, 0)
+	for page := 1; page <= 100; page++ {
+		body, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("/domains?per_page=100&page=%d", page), nil)
+		if err != nil {
+			return nil, err
+		}
+		var parsed doDomainListResp
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			return nil, err
+		}
+		for _, d := range parsed.Domains {
+			zones = append(zones, Zone{ID: d.Name, Name: d.Name, Status: "active", Provider: "digitalocean", AccountID: p.accountID})
+		}
+		if len(parsed.Domains) < 100 {
+			break
 		}
 	}
 	return zones, nil
@@ -111,31 +108,28 @@ type doRecordListResp struct {
 }
 
 func (p *DigitalOceanProvider) ListRecords(ctx context.Context, zoneID string, zoneName string) ([]Record, error) {
-	body, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("/domains/%s/records?per_page=200", zoneName), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var parsed doRecordListResp
-	if err := json.Unmarshal(body, &parsed); err != nil {
-		return nil, err
-	}
-
-	records := make([]Record, len(parsed.DomainRecords))
-	for i, r := range parsed.DomainRecords {
-		prio := 0
-		if r.Priority != nil {
-			prio = *r.Priority
+	records := make([]Record, 0)
+	for page := 1; page <= 100; page++ {
+		body, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("/domains/%s/records?per_page=200&page=%d", zoneName, page), nil)
+		if err != nil {
+			return nil, err
 		}
-		records[i] = Record{
-			ID:       strconv.FormatInt(r.ID, 10),
-			ZoneID:   zoneName,
-			ZoneName: zoneName,
-			Type:     r.Type,
-			Name:     r.Name,
-			Content:  r.Data,
-			TTL:      r.TTL,
-			Priority: prio,
+		var parsed doRecordListResp
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			return nil, err
+		}
+		for _, r := range parsed.DomainRecords {
+			prio := 0
+			if r.Priority != nil {
+				prio = *r.Priority
+			}
+			records = append(records, Record{
+				ID: strconv.FormatInt(r.ID, 10), ZoneID: zoneName, ZoneName: zoneName,
+				Type: r.Type, Name: r.Name, Content: r.Data, TTL: r.TTL, Priority: prio,
+			})
+		}
+		if len(parsed.DomainRecords) < 200 {
+			break
 		}
 	}
 	return records, nil

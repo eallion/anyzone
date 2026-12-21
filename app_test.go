@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"anyzone/internal/core/config"
 	"anyzone/internal/core/security"
@@ -149,5 +150,42 @@ func TestListAllZonesReturnsNonNilSliceAndErrorOnAllDecryptionFailure(t *testing
 	}
 	if string(raw) != "[]" {
 		t.Fatalf("expected JSON [], got %s", string(raw))
+	}
+}
+
+func TestSaveSettingsAllowsZeroPageSizeAndPreservesHiddenZones(t *testing.T) {
+	app, _ := newTestApp(t)
+	if err := app.SetupPin("1234"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ToggleHideZone("acc_1", "example.com", true); err != nil {
+		t.Fatal(err)
+	}
+	s := app.GetSettings()
+	s.ZonePageSize = 0
+	s.Theme = config.ThemeLight
+	s.HiddenZones = nil // 模拟前端保存设置时未携带隐藏列表
+	if err := app.SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	got := app.GetSettings()
+	if got.ZonePageSize != 0 {
+		t.Fatalf("expected ZonePageSize 0, got %d", got.ZonePageSize)
+	}
+	if len(got.HiddenZones) != 1 || got.HiddenZones[0] != "acc_1:example.com" {
+		t.Fatalf("hidden zones were overwritten: %#v", got.HiddenZones)
+	}
+}
+
+func TestAutoLockExpiresSession(t *testing.T) {
+	app, _ := newTestApp(t)
+	if err := app.SetupPin("1234"); err != nil {
+		t.Fatal(err)
+	}
+	app.mu.Lock()
+	app.lastActive = time.Now().Add(-20 * time.Minute)
+	app.mu.Unlock()
+	if _, err := app.ListAccounts(); err == nil {
+		t.Fatal("expected expired session to be rejected")
 	}
 }

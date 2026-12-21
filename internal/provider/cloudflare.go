@@ -95,24 +95,21 @@ type cfZoneItem struct {
 }
 
 func (p *CloudflareProvider) ListZones(ctx context.Context) ([]Zone, error) {
-	raw, err := p.doRequest(ctx, http.MethodGet, "/zones?per_page=50", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var items []cfZoneItem
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return nil, err
-	}
-
-	zones := make([]Zone, len(items))
-	for i, it := range items {
-		zones[i] = Zone{
-			ID:        it.ID,
-			Name:      it.Name,
-			Status:    it.Status,
-			Provider:  "cloudflare",
-			AccountID: p.accountID,
+	zones := make([]Zone, 0)
+	for page := 1; page <= 100; page++ {
+		raw, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("/zones?per_page=50&page=%d", page), nil)
+		if err != nil {
+			return nil, err
+		}
+		var items []cfZoneItem
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			zones = append(zones, Zone{ID: it.ID, Name: it.Name, Status: it.Status, Provider: "cloudflare", AccountID: p.accountID})
+		}
+		if len(items) < 50 {
+			break
 		}
 	}
 	return zones, nil
@@ -132,37 +129,40 @@ type cfRecordItem struct {
 }
 
 func (p *CloudflareProvider) ListRecords(ctx context.Context, zoneID string, zoneName string) ([]Record, error) {
-	raw, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("/zones/%s/dns_records?per_page=100", zoneID), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var items []cfRecordItem
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return nil, err
-	}
-
-	records := make([]Record, len(items))
-	for i, it := range items {
-		proxiedVal := it.Proxied
-		displayName := it.Name
-		if displayName == zoneName {
-			displayName = "@"
-		} else if strings.HasSuffix(displayName, "."+zoneName) {
-			displayName = strings.TrimSuffix(displayName, "."+zoneName)
+	records := make([]Record, 0)
+	for page := 1; page <= 100; page++ {
+		raw, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("/zones/%s/dns_records?per_page=100&page=%d", zoneID, page), nil)
+		if err != nil {
+			return nil, err
 		}
+		var items []cfRecordItem
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			proxiedVal := it.Proxied
+			displayName := it.Name
+			if displayName == zoneName {
+				displayName = "@"
+			} else if strings.HasSuffix(displayName, "."+zoneName) {
+				displayName = strings.TrimSuffix(displayName, "."+zoneName)
+			}
 
-		records[i] = Record{
-			ID:       it.ID,
-			ZoneID:   it.ZoneID,
-			ZoneName: it.ZoneName,
-			Type:     it.Type,
-			Name:     displayName,
-			Content:  it.Content,
-			TTL:      it.TTL,
-			Priority: it.Priority,
-			Proxied:  &proxiedVal,
-			Comment:  it.Comment,
+			records = append(records, Record{
+				ID:       it.ID,
+				ZoneID:   it.ZoneID,
+				ZoneName: it.ZoneName,
+				Type:     it.Type,
+				Name:     displayName,
+				Content:  it.Content,
+				TTL:      it.TTL,
+				Priority: it.Priority,
+				Proxied:  &proxiedVal,
+				Comment:  it.Comment,
+			})
+		}
+		if len(items) < 100 {
+			break
 		}
 	}
 	return records, nil
@@ -177,7 +177,7 @@ func (p *CloudflareProvider) CreateRecord(ctx context.Context, zoneID string, zo
 	fullName := r.Name
 	if fullName == "@" {
 		fullName = zoneName
-	} else if !strings.HasSuffix(fullName, zoneName) {
+	} else if fullName != zoneName && !strings.HasSuffix(fullName, "."+zoneName) {
 		fullName = fmt.Sprintf("%s.%s", r.Name, zoneName)
 	}
 
@@ -226,7 +226,7 @@ func (p *CloudflareProvider) UpdateRecord(ctx context.Context, zoneID string, zo
 	fullName := r.Name
 	if fullName == "@" {
 		fullName = zoneName
-	} else if !strings.HasSuffix(fullName, zoneName) {
+	} else if fullName != zoneName && !strings.HasSuffix(fullName, "."+zoneName) {
 		fullName = fmt.Sprintf("%s.%s", r.Name, zoneName)
 	}
 

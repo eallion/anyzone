@@ -6,18 +6,18 @@ import (
 
 // Record 代表通用统一的 DNS 解析记录
 type Record struct {
-	ID        string `json:"id"`
-	ZoneID    string `json:"zone_id"`
-	ZoneName  string `json:"zone_name"`
-	Type      string `json:"type"`      // A, AAAA, CNAME, TXT, MX, NS, SRV, CAA 等
-	Name      string `json:"name"`      // 主机记录，如 @ 或 www 或子域名
-	Content   string `json:"content"`   // 记录值（IP、目标域名、文本等）
-	TTL       int    `json:"ttl"`       // 秒，1 通常代表 Cloudflare 自动
-	Priority  int    `json:"priority,omitempty"` // MX 或 SRV 优先级
-	Proxied   *bool  `json:"proxied,omitempty"`  // Cloudflare 专属 CDN 加速开关
-	Comment   string `json:"comment,omitempty"`  // 备注说明
-	Line      string `json:"line,omitempty"`     // 运营商解析线路代码/标识 (如 default, telecom, 0, 10=0)
-	LineName  string `json:"line_name,omitempty"`// 运营商解析线路友好中文名称 (如 默认, 中国电信, 境外)
+	ID       string `json:"id"`
+	ZoneID   string `json:"zone_id"`
+	ZoneName string `json:"zone_name"`
+	Type     string `json:"type"`                // A, AAAA, CNAME, TXT, MX, NS, SRV, CAA 等
+	Name     string `json:"name"`                // 主机记录，如 @ 或 www 或子域名
+	Content  string `json:"content"`             // 记录值（IP、目标域名、文本等）
+	TTL      int    `json:"ttl"`                 // 秒，1 通常代表 Cloudflare 自动
+	Priority int    `json:"priority,omitempty"`  // MX 或 SRV 优先级
+	Proxied  *bool  `json:"proxied,omitempty"`   // Cloudflare 专属 CDN 加速开关
+	Comment  string `json:"comment,omitempty"`   // 备注说明
+	Line     string `json:"line,omitempty"`      // 运营商解析线路代码/标识 (如 default, telecom, 0, 10=0)
+	LineName string `json:"line_name,omitempty"` // 运营商解析线路友好中文名称 (如 默认, 中国电信, 境外)
 }
 
 // LineInfo 代表运营商支持的一个解析线路/分区

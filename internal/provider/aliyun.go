@@ -215,82 +215,81 @@ type aliyunDomainListResp struct {
 }
 
 func (p *AliyunProvider) ListZones(ctx context.Context) ([]Zone, error) {
-	var zones []Zone
+	zones := make([]Zone, 0)
 
-	// 1. 若为阿里云 ESA 独立服务商，拉取 ESA 边缘安全加速站点 (包含 NS 接入与 CNAME 接入)
 	if p.providerType == "aliyun_esa" {
-		rawESA, errESA := p.doESARequest(ctx, "ListSites", map[string]string{
-			"PageSize": "50",
-		})
-		if errESA != nil {
-			return nil, errESA
-		}
-		var parsedESA struct {
-			Sites []struct {
-				SiteId         int64  `json:"SiteId"`
-				SiteName       string `json:"SiteName"`
-				Status         string `json:"Status"`
-				AccessType     string `json:"AccessType"` // NS 或 CNAME
-				NameServerList string `json:"NameServerList"`
-			} `json:"Sites"`
-		}
-		if jsonErr := json.Unmarshal(rawESA, &parsedESA); jsonErr != nil {
-			return nil, fmt.Errorf("解析 ESA 站点列表失败: %w", jsonErr)
-		}
-		for _, s := range parsedESA.Sites {
-			accessType := strings.ToUpper(strings.TrimSpace(s.AccessType))
-			if accessType == "" {
-				accessType = "NS"
+		for page := 1; page <= 100; page++ {
+			rawESA, errESA := p.doESARequest(ctx, "ListSites", map[string]string{
+				"PageSize":   "50",
+				"PageNumber": strconv.Itoa(page),
+			})
+			if errESA != nil {
+				return nil, errESA
 			}
-			var nsList []string
-			if s.NameServerList != "" {
-				for _, n := range strings.Split(s.NameServerList, ",") {
-					trimmed := strings.TrimSpace(n)
-					if trimmed != "" {
-						nsList = append(nsList, trimmed)
+			var parsedESA struct {
+				Sites []struct {
+					SiteId         int64  `json:"SiteId"`
+					SiteName       string `json:"SiteName"`
+					Status         string `json:"Status"`
+					AccessType     string `json:"AccessType"`
+					NameServerList string `json:"NameServerList"`
+				} `json:"Sites"`
+			}
+			if jsonErr := json.Unmarshal(rawESA, &parsedESA); jsonErr != nil {
+				return nil, fmt.Errorf("解析 ESA 站点列表失败: %w", jsonErr)
+			}
+			for _, site := range parsedESA.Sites {
+				accessType := strings.ToUpper(strings.TrimSpace(site.AccessType))
+				if accessType == "" {
+					accessType = "NS"
+				}
+				var nsList []string
+				if site.NameServerList != "" {
+					for _, n := range strings.Split(site.NameServerList, ",") {
+						if trimmed := strings.TrimSpace(n); trimmed != "" {
+							nsList = append(nsList, trimmed)
+						}
 					}
 				}
+				nsStatus := ""
+				if accessType == "CNAME" || strings.ToLower(site.Status) == "active" {
+					nsStatus = "matched"
+				}
+				zones = append(zones, Zone{
+					ID: fmt.Sprintf("esa:%d", site.SiteId), Name: site.SiteName, Status: site.Status,
+					Provider: "aliyun_esa", AccountID: p.accountID, AccessType: accessType,
+					ActualNS: nsList, NSStatus: nsStatus, DetectedProvider: "aliyun_esa",
+				})
 			}
-			// CNAME 接入模式无需修改权威 NS，直接认定为 matched 正常；NS 接入模式若官方 active 则认定为 matched
-			nsStatus := ""
-			if accessType == "CNAME" || strings.ToLower(s.Status) == "active" {
-				nsStatus = "matched"
+			if len(parsedESA.Sites) < 50 {
+				break
 			}
-			zones = append(zones, Zone{
-				ID:               fmt.Sprintf("esa:%d", s.SiteId),
-				Name:             s.SiteName,
-				Status:           s.Status,
-				Provider:         "aliyun_esa",
-				AccountID:        p.accountID,
-				AccessType:       accessType,
-				ActualNS:         nsList,
-				NSStatus:         nsStatus,
-				DetectedProvider: "aliyun_esa",
-			})
 		}
 		return zones, nil
 	}
 
-	// 2. 常规阿里云云解析 DNS 域名
-	raw, err := p.doRequest(ctx, "DescribeDomains", map[string]string{"PageSize": "50"})
-	if err != nil {
-		return nil, err
-	}
-	var parsed aliyunDomainListResp
-	if jsonErr := json.Unmarshal(raw, &parsed); jsonErr != nil {
-		return nil, fmt.Errorf("解析云解析 DNS 列表失败: %w", jsonErr)
-	}
-	for _, d := range parsed.Domains.Domain {
-		zones = append(zones, Zone{
-			ID:         d.DomainName,
-			Name:       d.DomainName,
-			Status:     "ENABLE",
-			Provider:   "aliyun",
-			AccountID:  p.accountID,
-			AccessType: "NS",
+	for page := 1; page <= 200; page++ {
+		raw, err := p.doRequest(ctx, "DescribeDomains", map[string]string{
+			"PageSize":   "50",
+			"PageNumber": strconv.Itoa(page),
 		})
+		if err != nil {
+			return nil, err
+		}
+		var parsed aliyunDomainListResp
+		if jsonErr := json.Unmarshal(raw, &parsed); jsonErr != nil {
+			return nil, fmt.Errorf("解析云解析 DNS 列表失败: %w", jsonErr)
+		}
+		for _, d := range parsed.Domains.Domain {
+			zones = append(zones, Zone{
+				ID: d.DomainName, Name: d.DomainName, Status: "ENABLE",
+				Provider: "aliyun", AccountID: p.accountID, AccessType: "NS",
+			})
+		}
+		if len(parsed.Domains.Domain) < 50 {
+			break
+		}
 	}
-
 	return zones, nil
 }
 
@@ -377,108 +376,95 @@ func (p *AliyunProvider) GetSupportLines(ctx context.Context, zoneID string, zon
 }
 
 func (p *AliyunProvider) ListRecords(ctx context.Context, zoneID string, zoneName string) ([]Record, error) {
-	// 判断是否为 ESA 站点
+	records := make([]Record, 0)
+
 	if strings.HasPrefix(zoneID, "esa:") {
 		siteID := strings.TrimPrefix(zoneID, "esa:")
-		raw, err := p.doESARequest(ctx, "ListRecords", map[string]string{
-			"SiteId":   siteID,
-			"PageSize": "100",
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		var esaResp struct {
-			Records []struct {
-				RecordId int64  `json:"RecordId"`
-				Data     struct {
-					Name  string `json:"RecordName"`
-					Type  string `json:"RecordType"`
-					Value string `json:"Value"`
-					Ttl   int    `json:"Ttl"`
-				} `json:"Data"`
-				RecordName string `json:"RecordName"`
-				RecordType string `json:"RecordType"`
-				Value      string `json:"RecordValue"`
-				Ttl        int    `json:"Ttl"`
-				Comment    string `json:"Comment"`
-			} `json:"Records"`
-		}
-		if err := json.Unmarshal(raw, &esaResp); err != nil {
-			return nil, err
-		}
-
-		records := make([]Record, len(esaResp.Records))
-		for i, r := range esaResp.Records {
-			rName := r.RecordName
-			if rName == "" {
-				rName = r.Data.Name
+		for page := 1; page <= 200; page++ {
+			raw, err := p.doESARequest(ctx, "ListRecords", map[string]string{
+				"SiteId":     siteID,
+				"PageSize":   "100",
+				"PageNumber": strconv.Itoa(page),
+			})
+			if err != nil {
+				return nil, err
 			}
-			rType := r.RecordType
-			if rType == "" {
-				rType = r.Data.Type
+			var esaResp struct {
+				Records []struct {
+					RecordId int64 `json:"RecordId"`
+					Data     struct {
+						Name  string `json:"RecordName"`
+						Type  string `json:"RecordType"`
+						Value string `json:"Value"`
+						Ttl   int    `json:"Ttl"`
+					} `json:"Data"`
+					RecordName string `json:"RecordName"`
+					RecordType string `json:"RecordType"`
+					Value      string `json:"RecordValue"`
+					Ttl        int    `json:"Ttl"`
+					Comment    string `json:"Comment"`
+				} `json:"Records"`
 			}
-			rVal := r.Value
-			if rVal == "" {
-				rVal = r.Data.Value
+			if err := json.Unmarshal(raw, &esaResp); err != nil {
+				return nil, err
 			}
-			rTtl := r.Ttl
-			if rTtl == 0 {
-				rTtl = r.Data.Ttl
+			for _, r := range esaResp.Records {
+				rName, rType, rVal, rTtl := r.RecordName, r.RecordType, r.Value, r.Ttl
+				if rName == "" {
+					rName = r.Data.Name
+				}
+				if rType == "" {
+					rType = r.Data.Type
+				}
+				if rVal == "" {
+					rVal = r.Data.Value
+				}
+				if rTtl == 0 {
+					rTtl = r.Data.Ttl
+				}
+				records = append(records, Record{
+					ID: strconv.FormatInt(r.RecordId, 10), ZoneID: zoneID, ZoneName: zoneName,
+					Type: rType, Name: rName, Content: rVal, TTL: rTtl, Comment: r.Comment,
+				})
 			}
-
-			records[i] = Record{
-				ID:       strconv.FormatInt(r.RecordId, 10),
-				ZoneID:   zoneID,
-				ZoneName: zoneName,
-				Type:     rType,
-				Name:     rName,
-				Content:  rVal,
-				TTL:      rTtl,
-				Comment:  r.Comment,
+			if len(esaResp.Records) < 100 {
+				break
 			}
 		}
 		return records, nil
 	}
 
-	// 常规 Alidns 解析记录
-	raw, err := p.doRequest(ctx, "DescribeDomainRecords", map[string]string{
-		"DomainName": zoneName,
-		"PageSize":   "100",
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	var parsed aliyunRecordListResp
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, err
-	}
-
-	list := parsed.DomainRecords.Record
-	records := make([]Record, len(list))
-	for i, r := range list {
-		lineCode := r.Line
-		if lineCode == "" {
-			lineCode = "default"
+	for page := 1; page <= 200; page++ {
+		raw, err := p.doRequest(ctx, "DescribeDomainRecords", map[string]string{
+			"DomainName": zoneName,
+			"PageSize":   "100",
+			"PageNumber": strconv.Itoa(page),
+		})
+		if err != nil {
+			return nil, err
 		}
-		lineName := r.LineDisplayName
-		if lineName == "" {
-			lineName = mapAliyunLineName(lineCode)
+		var parsed aliyunRecordListResp
+		if err := json.Unmarshal(raw, &parsed); err != nil {
+			return nil, err
 		}
-
-		records[i] = Record{
-			ID:       r.RecordId,
-			ZoneID:   zoneName,
-			ZoneName: zoneName,
-			Type:     r.Type,
-			Name:     r.RR,
-			Content:  r.Value,
-			TTL:      r.TTL,
-			Priority: r.Priority,
-			Comment:  r.Remark,
-			Line:     lineCode,
-			LineName: lineName,
+		list := parsed.DomainRecords.Record
+		for _, r := range list {
+			lineCode := r.Line
+			if lineCode == "" {
+				lineCode = "default"
+			}
+			lineName := r.LineDisplayName
+			if lineName == "" {
+				lineName = mapAliyunLineName(lineCode)
+			}
+			records = append(records, Record{
+				ID: r.RecordId, ZoneID: zoneName, ZoneName: zoneName, Type: r.Type,
+				Name: r.RR, Content: r.Value, TTL: r.TTL, Priority: r.Priority,
+				Comment: r.Remark, Line: lineCode, LineName: lineName,
+			})
+		}
+		if len(list) < 100 {
+			break
 		}
 	}
 	return records, nil

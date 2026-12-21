@@ -77,24 +77,21 @@ type hwZoneResp struct {
 }
 
 func (p *HuaweiProvider) ListZones(ctx context.Context) ([]Zone, error) {
-	body, err := p.doRequest(ctx, http.MethodGet, "/zones?limit=100", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var parsed hwZoneResp
-	if err := json.Unmarshal(body, &parsed); err != nil {
-		return nil, err
-	}
-
-	zones := make([]Zone, len(parsed.Zones))
-	for i, z := range parsed.Zones {
-		zones[i] = Zone{
-			ID:        z.ID,
-			Name:      strings.TrimSuffix(z.Name, "."),
-			Status:    z.Status,
-			Provider:  "huawei",
-			AccountID: p.accountID,
+	zones := make([]Zone, 0)
+	for offset := 0; offset < 100000; offset += 100 {
+		body, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("/zones?limit=100&offset=%d", offset), nil)
+		if err != nil {
+			return nil, err
+		}
+		var parsed hwZoneResp
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			return nil, err
+		}
+		for _, z := range parsed.Zones {
+			zones = append(zones, Zone{ID: z.ID, Name: strings.TrimSuffix(z.Name, "."), Status: z.Status, Provider: "huawei", AccountID: p.accountID})
+		}
+		if len(parsed.Zones) < 100 {
+			break
 		}
 	}
 	return zones, nil
@@ -119,37 +116,32 @@ type hwRecordResp struct {
 }
 
 func (p *HuaweiProvider) ListRecords(ctx context.Context, zoneID string, zoneName string) ([]Record, error) {
-	body, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("/zones/%s/recordsets?limit=300", zoneID), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var parsed hwRecordResp
-	if err := json.Unmarshal(body, &parsed); err != nil {
-		return nil, err
-	}
-
-	var records []Record
-	for _, rs := range parsed.Recordsets {
-		cleanName := strings.TrimSuffix(rs.Name, ".")
-		displayName := cleanName
-		if displayName == zoneName {
-			displayName = "@"
-		} else if strings.HasSuffix(displayName, "."+zoneName) {
-			displayName = strings.TrimSuffix(displayName, "."+zoneName)
+	records := make([]Record, 0)
+	for offset := 0; offset < 100000; offset += 300 {
+		body, err := p.doRequest(ctx, http.MethodGet, fmt.Sprintf("/zones/%s/recordsets?limit=300&offset=%d", zoneID, offset), nil)
+		if err != nil {
+			return nil, err
 		}
-
-		content := strings.Join(rs.Records, ", ")
-		records = append(records, Record{
-			ID:       rs.ID,
-			ZoneID:   zoneID,
-			ZoneName: zoneName,
-			Type:     rs.Type,
-			Name:     displayName,
-			Content:  content,
-			TTL:      rs.TTL,
-			Comment:  rs.Description,
-		})
+		var parsed hwRecordResp
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			return nil, err
+		}
+		for _, rs := range parsed.Recordsets {
+			cleanName := strings.TrimSuffix(rs.Name, ".")
+			displayName := cleanName
+			if displayName == zoneName {
+				displayName = "@"
+			} else if strings.HasSuffix(displayName, "."+zoneName) {
+				displayName = strings.TrimSuffix(displayName, "."+zoneName)
+			}
+			records = append(records, Record{
+				ID: rs.ID, ZoneID: zoneID, ZoneName: zoneName, Type: rs.Type,
+				Name: displayName, Content: strings.Join(rs.Records, ", "), TTL: rs.TTL, Comment: rs.Description,
+			})
+		}
+		if len(parsed.Recordsets) < 300 {
+			break
+		}
 	}
 	return records, nil
 }
