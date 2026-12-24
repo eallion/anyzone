@@ -29,6 +29,10 @@ function applyTheme(theme) {
 function useDebounced(value, delay = 120) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
+    if (value === "") {
+      setDebounced("");
+      return undefined;
+    }
     const t = setTimeout(() => setDebounced(value), delay);
     return () => clearTimeout(t);
   }, [value, delay]);
@@ -255,6 +259,10 @@ export default function App() {
   const selectedRow = selectedDomain ? zoneTree.byDomain[selectedDomain] || null : null;
   const selectedZone = selectedRow ? selectedRow.zone : null;
   const selectedZoneRefKey = selectedZone ? zoneKey(selectedZone) : "";
+
+  useEffect(() => {
+    setRecordQuery("");
+  }, [selectedZoneRefKey]);
 
   useEffect(() => {
     if (phase !== "app" || !selectedDomain) return;
