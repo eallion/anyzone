@@ -16,7 +16,6 @@ import {
   DotsThreeIcon,
   EyeIcon,
   EyeSlashIcon,
-  GlobeSimpleIcon,
   PlusIcon,
 } from "@phosphor-icons/react";
 import { providerLabel } from "../utils.js";
@@ -162,6 +161,7 @@ export default function Sidebar({
   selectedAccountId,
   accountSort,
   groups,
+  counts,
   selectedDomain,
   zoneFilter,
   zoneSort,
@@ -169,7 +169,6 @@ export default function Sidebar({
   loadingZones,
   zonesError,
   nsRunning,
-  onSelectAll,
   onSelectAccount,
   onSortAccounts,
   onAddAccount,
@@ -221,10 +220,10 @@ export default function Sidebar({
   };
 
   const filterTabs = [
-    { value: "all", label: "全部" },
-    { value: "active", label: "正常" },
-    { value: "mismatch", label: "未生效" },
-    { value: "hidden", label: "已隐藏" },
+    { value: "all", label: <span className="zone-tab-label">全部<span className="zone-tab-count">{counts.all}</span></span> },
+    { value: "active", label: <span className="zone-tab-label">正常<span className="zone-tab-count">{counts.active}</span></span> },
+    { value: "mismatch", label: <span className="zone-tab-label">未生效<span className="zone-tab-count">{counts.mismatch}</span></span> },
+    { value: "hidden", label: <span className="zone-tab-label">已隐藏<span className="zone-tab-count">{counts.hidden}</span></span> },
   ];
 
   const hiddenEmptyTitle =
@@ -310,25 +309,6 @@ export default function Sidebar({
           />
         ) : (
           <>
-            <div
-              className={`account-item all-item ${allMode ? "active" : ""}`}
-              role="button"
-              tabIndex={0}
-              onClick={onSelectAll}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onSelectAll();
-                }
-              }}
-            >
-              <span className="provider-mark provider-mark-all" aria-hidden="true">
-                <GlobeSimpleIcon size={16} weight="duotone" />
-              </span>
-              <span className="item-name font-semibold">全部云厂商</span>
-              <span className="nav-count">{totalVisible}</span>
-            </div>
-
             {loadingZones && totalVisible === 0 && (
               <div className="side-loading">
                 <Loader size="sm" />

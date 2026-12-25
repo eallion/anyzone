@@ -49,6 +49,20 @@ function installClipboardFallback() {
 
 installClipboardFallback();
 
+function installToastHoverDismiss() {
+  document.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "touch") return;
+    const target = e.target instanceof Element ? e.target : null;
+    const surface = target?.closest('[data-kumo-part="surface"]');
+    if (!surface || surface.dataset.hoverDismissed === "true") return;
+    surface.dataset.hoverDismissed = "true";
+    const close = surface.querySelector('[data-kumo-part="close"]');
+    if (close instanceof HTMLElement) close.click();
+  });
+}
+
+installToastHoverDismiss();
+
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <Toasty toastManager={toastManager}>

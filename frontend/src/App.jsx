@@ -256,6 +256,20 @@ export default function App() {
     });
   }, [zoneTree, zoneFilter, zoneSort]);
 
+  const zoneCounts = useMemo(() => {
+    const counts = { all: 0, active: 0, mismatch: 0, hidden: 0 };
+    for (const row of zoneTree.rows) {
+      if (row.zone.is_hidden === true) {
+        counts.hidden += 1;
+        continue;
+      }
+      counts.all += 1;
+      if (row.status === "mismatched") counts.mismatch += 1;
+      else counts.active += 1;
+    }
+    return counts;
+  }, [zoneTree]);
+
   const selectedRow = selectedDomain ? zoneTree.byDomain[selectedDomain] || null : null;
   const selectedZone = selectedRow ? selectedRow.zone : null;
   const selectedZoneRefKey = selectedZone ? zoneKey(selectedZone) : "";
@@ -274,11 +288,6 @@ export default function App() {
     if (phase !== "app" || !selectedRow || allMode) return;
     if (selectedAccountId !== selectedRow.accountId) setSelectedAccountId(selectedRow.accountId);
   }, [phase, selectedRow, allMode, selectedAccountId]);
-
-  const handleSelectAll = () => {
-    setAllMode(true);
-    setSelectedAccountId(null);
-  };
 
   const handleSelectAccount = (acc) => {
     setAllMode(false);
@@ -832,6 +841,7 @@ export default function App() {
           selectedAccountId={selectedAccountId}
           accountSort={accountSort}
           groups={filteredGroups}
+          counts={zoneCounts}
           selectedDomain={selectedDomain}
           zoneFilter={zoneFilter}
           zoneSort={zoneSort}
@@ -839,7 +849,6 @@ export default function App() {
           loadingZones={loadingZones}
           zonesError={zonesError}
           nsRunning={nsRunning}
-          onSelectAll={handleSelectAll}
           onSelectAccount={handleSelectAccount}
           onSortAccounts={handleSortAccounts}
           onAddAccount={() => setAccountDialog({ mode: "add" })}

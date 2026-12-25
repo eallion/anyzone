@@ -23,7 +23,7 @@ description: AnyZone 前端界面布局、交互与视觉约束。修改 fronten
 
 - `html, body` 高度 100%，`overflow: hidden`；应用壳使用 `height: 100vh` 纵向 flex。
 - 侧栏固定 304px（≤1000px 时 272px），主区域必须 `min-width: 0; min-height: 0`。
-- 侧栏为单栏树形结构：顶部是操作栏与 underline 筛选 Tabs，下方依次是“全部云厂商”和各账号节点；域名作为账号子节点默认收起，点击账号节点或箭头均可展开/收起；同一时间只允许展开一个云厂商账号（手风琴），展开新账号时自动收起其它账号，点击已展开账号则收起。
+- 侧栏为单栏树形结构：顶部是操作栏与 underline 筛选 Tabs，下方直接是各账号节点，不显示“全部云厂商”行；筛选 Tabs 在标签内显示对应数量（全部/正常/未生效/已隐藏），账号节点显示各自当前域名数量。域名作为账号子节点默认收起，点击账号节点或箭头均可展开/收起；同一时间只允许展开一个云厂商账号（手风琴），展开新账号时自动收起其它账号，点击已展开账号则收起。
 - 账号节点使用厂商官方图标（`src/components/ProviderLogo.jsx` + `src/assets/providers/`），不要用 `CF`、`阿里`、`EO` 等文字缩写代替 logo；新增厂商时补充对应图标映射，未知厂商回退到通用图标。“全部云厂商”使用聚合图标而不是 `ALL` 文字。
 - `src/zoneTree.js` 严格按厂商 API 返回结果分组，不做跨厂商去重：同一域名可同时出现在多个账号下，每个条目保留独立的 NS 检测结果与解析记录操作。域名状态徽章依据 `zone.status` 标注“已停用”“待生效”等，已停用/暂停域名同样展示。NS 与当前厂商不一致时标记“未生效”并提示“请将 NS 修改为<厂商>的 DNS 服务器”，不自动隐藏。新增 NS 平台时同步更新 `internal/core/dnsutil/ns.go` 与 `src/utils.js` 的展示名。
 - 侧栏点击无域名的账号必须清空当前选中域名并显示“未选择域名”，不能继续展示其他账号的域名；点击账号节点展开/收起时，仅从收起变为展开的瞬间选中该账号。
@@ -44,7 +44,7 @@ description: AnyZone 前端界面布局、交互与视觉约束。修改 fronten
 - 搜索输入防抖 120ms；刷新域名列表使用请求序号（`zonesReq`），切换域名记录使用 `recordsReq`，过期响应直接丢弃。
 - 所有保存、测试、删除、解锁操作必须有 busy/disabled 状态。
 - 危险操作使用应用内 `confirmDialog`，不用原生 `confirm()`。
-- 提示使用 toast（Kumo `Toasty` + `toast.js` 的 `notify`）；`styles.css` 中通过 `[data-kumo-part="surface"]` 为提示卡片提供不透明表面、边框与阴影，避免深色模式下 toast 与背景融为一体。
+- 提示使用 toast（Kumo `Toasty` + `toast.js` 的 `notify`）；`styles.css` 中通过 `[data-kumo-part="surface"]` 为提示卡片提供不透明表面、边框与阴影，避免深色模式下 toast 与背景融为一体。Toast 视口固定在右上角（`top/inset-inline-end` 16px，sm 断点 32px，宽 340px），并反转堆叠位移方向以适配顶部锚点；`main.jsx` 的 `installToastHoverDismiss` 监听 `pointerover`，鼠标移入任意 toast 表面即点击其关闭按钮关闭该通知，避免遮挡面板操作。
 - 错误提示停留更久，容器带 `aria-live="polite"`。
 - 支持 `Ctrl+F` 聚焦记录搜索、`Ctrl+L` 立即锁定、`Esc` 关闭右键菜单。
 - 自动锁定同时由前端空闲计时与后端会话校验执行。
