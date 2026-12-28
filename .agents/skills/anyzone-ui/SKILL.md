@@ -64,6 +64,18 @@ description: AnyZone 前端界面布局、交互与视觉约束。修改 fronten
 - 避免大面积 `backdrop-filter: blur`、全局 mousemove 动画等软件渲染下高开销效果。
 - 必须提供 `:focus-visible` 焦点样式与 `prefers-reduced-motion` 降级。
 
+## 常见 UI 问题根因速查
+
+- 设置分组标题缺口异常：`fieldset` 不能用 flex；用 block fieldset + `.settings-section-body`。
+- 设置弹窗左侧截断竖线：移除 Dialog 内层 Primary ring，使用 `:has(.settings-dialog)` 精确限定。
+- 工具栏搜索框被挤掉：检查下拉根容器是否写死 `width: 100%`，工具栏控件必须 `shrink-0`，搜索容器 `flex-1 min-w-0`。
+- 侧栏域名删除左侧竖线/横分隔：不要用父级 border-left 或相邻 `::before`，使用独立边框 + gap。
+- 横向滚动：逐层补 `min-width: 0`、固定表格列宽、长文本省略；在 1200×800 和 960×640 同时验证。
+- Toast 遮挡与位置：视口固定在右上角，顶部锚点要反转堆叠 transform；鼠标悬停通过 `pointerover` 点击关闭按钮关闭。
+- 账号显示不清晰：使用“账号名 + 厂商 · 脱敏凭据标识”两行结构，不能展示完整凭据。
+
+更完整的排查流程与项目结构见 `.agents/skills/anyzone-debug/SKILL.md` 与 `.agents/skills/anyzone-dev/SKILL.md`。
+
 ## 修改后检查清单
 
 1. `cd frontend && npm run build` 通过，且无未捕获运行时报错。

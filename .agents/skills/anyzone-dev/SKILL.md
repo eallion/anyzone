@@ -29,15 +29,69 @@ description: AnyZone 项目开发规范与核心实现约束。修改本项目�
 - Linux 本地构建使用 `wails build -skipbindings -s -tags webkit2_41 -ldflags "-X main.AppVersion=<版本>" -o anyzone`（Wails CLI v2.16.0），产物为 `build/bin/anyzone`；构建后删除 Wails 生成的 `frontend/package.json.md5`。GitHub Actions 已固定 Wails v2.16.0、Node 22 并显式执行 `npm ci` / `npm run build`。
 - 无头 Chrome 验证用临时 mock 文件统一放在 `/tmp/opencode/`，提交前清理仓库内临时测试文件；`frontend/dist/` 已被 `.gitignore` 忽略，不纳入提交。
 
-## 架构速览
+## 项目结构
 
-- `app.go`：Wails 绑定与应用服务层（PIN、账号、域名、记录、设置、NS 批量检测）。
-- `internal/provider/meta.go`：厂商元数据唯一事实来源（名称、短标签、分组、凭据类型、能力、支持记录类型）。
-- `internal/provider/factory.go`：按厂商创建适配器，只允许 `meta.go` 中声明的厂商。
-- `internal/core/network/client.go`：按代理配置缓存并复用 `http.Transport`。
-- `internal/core/dnsutil/ns.go`：公共 DNS 直连查询、缓存、NS 后缀匹配。
-- `internal/core/store/store.go`：JSON 存储、fsync、`.bak` 备份恢复。
-- `frontend/`：React 19 + Vite + Tailwind CSS v4 + Cloudflare Kumo（基于 Base UI）前端；`src/App.jsx` 为状态入口，`src/zoneTree.js` 按账号 API 返回结果构建树形分组并关联 NS 检测徽章，`src/components/ProviderLogo.jsx` 与 `src/assets/providers/` 维护厂商官方图标，`src/components/LineTreeSelect.jsx` 为树形可搜索线路下拉，`src/components/BatchEditDialog.jsx` 为批量修改对话框，`src/components/` 为界面组件，`src/api.js` 为 Wails 适配层，`src/styles.css` 为样式与布局。
+```text
+anyzone/
+├── main.go                         Wails 入口、窗口配置与 App 绑定
+├── app.go                          Wails 服务层：PIN/会话、账号、域名、记录、设置、NS 批量检测、迁移、配置导入导出
+├── app_test.go                     服务层测试（PIN 重加密、配置备份、凭据掩码、自动锁定等）
+├── wails.json                      应用元数据与 productVersion
+├── go.mod / go.sum                 Go 依赖
+├── nfpm.yaml                       Linux deb/rpm 打包配置
+├── .github/workflows/build-and-release.yml  CI 构建与 v* tag Release
+├── README.md                       功能、构建与目录说明
+├── .agents/skills/               本项目 skills（anyzone-dev / anyzone-ui / anyzone-debug）
+├── internal/
+│   ├── core/
+│   │   ├── config/config.go        Provider 常量、Account/Credentials/Settings 结构
+│   │   ├── security/security.go    PIN 派生（Argon2id）与 AES-256-GCM 凭据加解密
+│   │   ├── store/store.go          JSON 原子写入、fsync、.bak 恢复、配置导入导出
+│   │   ├── store/backup_test.go    存储备份与导入回滚测试
+│   │   ├── dnsutil/ns.go           公共 DNS 直连查询、缓存、厂商 NS 后缀匹配
+│   │   ├── dnsutil/ns_test.go      NS 后缀边界与厂商识别测试
+│   │   ├── network/client.go       共享 HTTP Transport、代理与超时配置
+│   │   └── assets/icon.go          内嵌图标与桌面资源
+│   └── provider/
+│       ├── interface.go            Record / LineInfo / Zone / DNSProvider 统一接口
+│       ├── meta.go                 ProviderMeta 唯一事实来源（凭据类型、记录类型、接入模式、能力）
+│       ├── meta_test.go            元数据完整性与双模式能力测试
+│       ├── factory.go              按厂商创建适配器，仅允许 meta 中厂商
+│       ├── migration.go            解析记录迁移计划（类型/TTL/线路/代理/备注/冲突）
+│       ├── migration_test.go       迁移计划测试
+│       ├── record_priority.go      MX/SRV 优先级与内容拆分/合并辅助
+│       ├── cloudflare.go aliyun.go tencent.go dnspod.go huawei.go
+│       ├── porkbun.go hetzner.go digitalocean.go godaddy.go powerdns.go
+│       ├── volcengine.go baota.go vultr.go bunny.go desec.go
+│       └── id_test.go line_test.go 厂商 ID 与线路树辅助测试
+└── frontend/
+    ├── index.html                  主题预加载与挂载点
+    ├── package.json / package-lock.json  React 19 + Vite + Tailwind v4 + Cloudflare Kumo
+    ├── vite.config.js              Vite 构建配置（base ./ 适配 Wails）
+    ├── src/
+    │   ├── main.jsx                根挂载、Toasty、剪贴板回退、Toast 悬停关闭
+    │   ├── App.jsx                 应用状态入口：账号/域名/记录/筛选/批量/迁移/设置/锁定
+    │   ├── api.js                  Wails 后端调用适配层
+    │   ├── toast.js                Kumo toastManager 与 notify
+    │   ├── utils.js                zoneKey/recordKey/providerLabel/NS 展示名
+    │   ├── zoneTree.js             账号-域名树与有效 NS 状态计算
+    │   ├── lineTree.js             线路树规范化/查找
+    │   ├── styles.css              全局布局、Kumo token、侧栏、表格、Toast、迁移列表样式
+    │   ├── components/
+    │   │   ├── Sidebar.jsx         账号树、筛选 Tabs 计数、域名列表、状态徽章
+    │   │   ├── RecordsPanel.jsx    记录工具栏、表格、批量选择、迁移入口
+    │   │   ├── RecordDialog.jsx    记录新增/编辑
+    │   │   ├── BatchEditDialog.jsx 批量修改
+    │   │   ├── MigrateRecordsDialog.jsx 记录迁移预览/执行/结果
+    │   │   ├── AccountDialog.jsx   账号增改与按 cred_kind 动态凭据表单
+    │   │   ├── SettingsDialog.jsx  设置、PIN 修改、配置备份、代理
+    │   │   ├── PinScreen.jsx       解锁/初始化/重置
+    │   │   ├── ConfirmDialog.jsx   应用内确认
+    │   │   ├── LineTreeSelect.jsx  树形可搜索线路下拉
+    │   │   └── ProviderLogo.jsx    官方厂商图标映射
+    │   └── assets/providers/       各厂商官方图标
+    └── wailsjs/                    生成的 Wails JS/TS 绑定与模型
+```
 
 ## 厂商适配规则
 
