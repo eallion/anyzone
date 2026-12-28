@@ -8,7 +8,7 @@ AnyZone 是一个本地运行的跨平台 DNS 解析管理桌面客户端，基�
 
 仅列出已实现真实 API 适配的厂商：
 
-- 国内：阿里云 DNS（Alidns）、阿里云 ESA、腾讯云 DNS、腾讯云 EdgeOne、DNSPod（Token 或腾讯云 API 密钥）、华为云 DNS、火山引擎 DNS、宝塔 DNS
+- 国内：阿里云 DNS（Alidns）、阿里云 ESA、腾讯云 DNS、腾讯云 EdgeOne、DNSPod（Token 或腾讯云 API 密钥）、华为云 DNS（Access Key ID + Secret Access Key）、火山引擎 DNS、宝塔 DNS
 - 海外：Cloudflare、Porkbun、Hetzner DNS、DigitalOcean、GoDaddy、Vultr、Bunny DNS、deSEC
 - 私有：PowerDNS（HTTP API）
 

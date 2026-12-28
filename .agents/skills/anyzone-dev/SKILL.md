@@ -105,6 +105,7 @@ anyzone/
 - 不自动隐藏 NS 未生效域名：移除 `auto_hide_mismatched_ns` 设置后，域名列表仅依据手动 `hidden_zones` 与筛选 Tabs 过滤，未生效域名保留并提示修改 NS。`Store.load` 检测到旧配置 `auto_hide_mismatched_ns=true` 且存在 `hidden_zones` 时清空一次隐藏列表，避免历史自动隐藏残留。
 - 域名列表必须按各厂商 API 原始返回展示，禁止按公网 NS 归属跨厂商去重或隐藏：同一域名可在多个云厂商下同时出现；NS 不指向当前厂商时仍允许修改该厂商内部记录。是否显示“未生效”按厂商接入能力与接入方式判断：纯 NS 厂商（`supports_ns=true && supports_cname=false`）才因 NS 不匹配标记未生效；`supports_cname=true` 的厂商或 `access_type=CNAME` 的域名不因权威 NS 在其他厂商而标记未生效（如 NS 在 Cloudflare、CNAME 接入 EdgeOne/ESA 等）。
 - 停用域名必须返回：腾讯云 DNSPod / EdgeOne 的域名列表同时拉取 `PAUSE` 分组并按 ID 去重，EdgeOne 解析 `Paused` 标记映射为 `disabled`；DNSPod 经典 API 补充 `pause` 分组；各厂商非正常状态映射到 `status`，前端展示状态徽章。
+- 华为云 DNS 使用 AK/SK（Access Key ID + Secret Access Key）与 SDK-HMAC-SHA256 签名，Region 可选默认 `cn-south-1`，接口域名为 `dns.<region>.myhuaweicloud.com/v2`；`X-Sdk-Date` 参与签名，`Content-Type` 不参与 SignedHeaders。
 - 火山引擎 DNS 使用 OpenAPI `ListZones`/`ListRecords`/`CreateRecord`/`UpdateRecord`/`DeleteRecord`/`ListLines`，版本 `2018-08-01`，区域 `cn-beijing`，签名 HMAC-SHA256；MX/SRV 优先级与记录值拆分/合并处理。
 - 宝塔 DNS 使用 `https://dmp.bt.cn` 的 `/api/v1/dns/*` 接口，HMAC-SHA256 签名（Account ID + Access Key + Secret Key），域名类型 1/2 与 local_id 组合编码 zone ID，每日限额 2000 次。
 - 域名列表账号副标题显示厂商名称与脱敏凭据标识（`ListAccounts` 解密后仅返回掩码 hint），同一厂商不同 Access Key/Token 的账号可直接区分；不得向前端透出完整凭据。

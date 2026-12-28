@@ -278,7 +278,7 @@ export default function AccountDialog({ open, mode, account, metas, metaByKey, o
                           label="服务地域 Region（可选）"
                           value={form.cred.region}
                           onChange={(e) => updateCred("region", e.target.value)}
-                          placeholder="例如 cn-hangzhou"
+                          placeholder="例如 cn-south-1 / cn-north-4 / cn-hangzhou"
                         />
                       )}
                     </>

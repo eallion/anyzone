@@ -3,63 +3,144 @@ package provider
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"sort"
 	"strings"
+	"time"
 )
 
-const hwEndpoint = "https://dns.myhuaweicloud.com/v2"
+const hwDefaultRegion = "cn-south-1"
 
 type HuaweiProvider struct {
 	client    *http.Client
-	apiToken  string
+	accessKey string
+	secretKey string
+	region    string
 	accountID string
 }
 
-func NewHuaweiProvider(client *http.Client, token, accountID string) *HuaweiProvider {
+func NewHuaweiProvider(client *http.Client, accessKey, secretKey, region, accountID string) *HuaweiProvider {
+	region = strings.TrimSpace(region)
+	if region == "" {
+		region = hwDefaultRegion
+	}
 	return &HuaweiProvider{
 		client:    client,
-		apiToken:  token,
+		accessKey: accessKey,
+		secretKey: secretKey,
+		region:    region,
 		accountID: accountID,
 	}
 }
 
+func huaweiEscape(s string) string {
+	const hexChars = "0123456789ABCDEF"
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z') || ('0' <= c && c <= '9') || c == '_' || c == '-' || c == '~' || c == '.' {
+			b.WriteByte(c)
+		} else {
+			b.WriteByte('%')
+			b.WriteByte(hexChars[c>>4])
+			b.WriteByte(hexChars[c&15])
+		}
+	}
+	return b.String()
+}
+
+func huaweiCanonicalURI(u *url.URL) string {
+	parts := strings.Split(u.Path, "/")
+	for i := range parts {
+		parts[i] = huaweiEscape(parts[i])
+	}
+	uri := strings.Join(parts, "/")
+	if uri == "" || !strings.HasSuffix(uri, "/") {
+		uri += "/"
+	}
+	return uri
+}
+
+func huaweiCanonicalQuery(u *url.URL) string {
+	query := u.Query()
+	keys := make([]string, 0, len(query))
+	for k := range query {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0)
+	for _, key := range keys {
+		values := query[key]
+		sort.Strings(values)
+		for _, v := range values {
+			parts = append(parts, huaweiEscape(key)+"="+huaweiEscape(v))
+		}
+	}
+	return strings.Join(parts, "&")
+}
+
+func signHuaweiRequest(req *http.Request, body []byte, accessKey, secretKey string, t time.Time) {
+	date := t.UTC().Format("20060102T150405Z")
+	req.Header.Set("X-Sdk-Date", date)
+
+	bodySum := sha256.Sum256(body)
+	bodyHash := hex.EncodeToString(bodySum[:])
+	canonicalHeaders := "x-sdk-date:" + date + "\n"
+	canonicalRequest := fmt.Sprintf("%s\n%s\n%s\n%s\n%s\n%s",
+		req.Method,
+		huaweiCanonicalURI(req.URL),
+		huaweiCanonicalQuery(req.URL),
+		canonicalHeaders,
+		"x-sdk-date",
+		bodyHash,
+	)
+	canonicalSum := sha256.Sum256([]byte(canonicalRequest))
+	stringToSign := fmt.Sprintf("SDK-HMAC-SHA256\n%s\n%s", date, hex.EncodeToString(canonicalSum[:]))
+	mac := hmac.New(sha256.New, []byte(secretKey))
+	_, _ = mac.Write([]byte(stringToSign))
+	signature := hex.EncodeToString(mac.Sum(nil))
+	req.Header.Set("Authorization", fmt.Sprintf("SDK-HMAC-SHA256 Access=%s, SignedHeaders=x-sdk-date, Signature=%s", accessKey, signature))
+}
+
+func (p *HuaweiProvider) endpoint() string {
+	return fmt.Sprintf("https://dns.%s.myhuaweicloud.com/v2", p.region)
+}
+
 func (p *HuaweiProvider) doRequest(ctx context.Context, method, path string, body any) ([]byte, error) {
-	var bodyReader io.Reader
+	bodyBytes := []byte{}
 	if body != nil {
-		data, err := json.Marshal(body)
+		var err error
+		bodyBytes, err = json.Marshal(body)
 		if err != nil {
 			return nil, err
 		}
-		bodyReader = bytes.NewReader(data)
 	}
-
-	reqURL := fmt.Sprintf("%s%s", hwEndpoint, path)
-	req, err := http.NewRequestWithContext(ctx, method, reqURL, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, p.endpoint()+path, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, err
 	}
-
-	req.Header.Set("X-Auth-Token", p.apiToken)
 	req.Header.Set("Content-Type", "application/json")
+	signHuaweiRequest(req, bodyBytes, p.accessKey, p.secretKey, time.Now())
 
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-
 	respData, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
 	}
-
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("华为云 DNS 错误 [%d]: %s", resp.StatusCode, string(respData))
 	}
-
 	return respData, nil
 }
 

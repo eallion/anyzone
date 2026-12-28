@@ -68,10 +68,10 @@ type Account struct {
 
 // Credentials 解密后的明文凭据结构
 type Credentials struct {
-	// 通用 Token (Cloudflare / DigitalOcean / Hetzner / Vultr / Linode / Bunny / deSEC / 华为云)
+	// 通用 Token (Cloudflare / DigitalOcean / Hetzner / Vultr / Linode / Bunny / deSEC)
 	ApiToken string `json:"api_token,omitempty"`
 
-	// Key + Secret 模式 (阿里云 / 阿里云ESA / 腾讯云CAM / EdgeOne / 火山引擎 / AWS / GoDaddy / 百度云)
+	// Key + Secret 模式 (阿里云 / 阿里云ESA / 腾讯云CAM / EdgeOne / 华为云 / 火山引擎 / AWS / GoDaddy / 百度云)
 	AccessKeyId     string `json:"access_key_id,omitempty"`
 	AccessKeySecret string `json:"access_key_secret,omitempty"`
 	ApiKey          string `json:"api_key,omitempty"`

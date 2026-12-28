@@ -94,10 +94,10 @@ func CreateProviderWithClient(account config.Account, creds config.Credentials, 
 		return nil, fmt.Errorf("DNSPod 缺少有效认证信息：请填写 DNSPod Token 或腾讯云 API 密钥")
 
 	case config.ProviderHuawei:
-		if token == "" {
-			return nil, fmt.Errorf("华为云缺少 IAM 用户 API Token (X-Auth-Token)")
+		if ak == "" || sk == "" {
+			return nil, fmt.Errorf("华为云 DNS 缺少 Access Key ID 或 Secret Access Key")
 		}
-		return NewHuaweiProvider(client, token, account.ID), nil
+		return NewHuaweiProvider(client, ak, sk, creds.Region, account.ID), nil
 
 	case config.ProviderVolcengine:
 		if ak == "" || sk == "" {
