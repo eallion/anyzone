@@ -53,10 +53,7 @@ func CreateProviderWithClient(account config.Account, creds config.Credentials, 
 		}
 		return NewCloudflareProvider(client, token, account.ID), nil
 
-	case config.ProviderAliyun, config.ProviderVolcengine, config.ProviderBaidu:
-		if account.Provider != config.ProviderAliyun {
-			return nil, fmt.Errorf("暂不支持该 DNS 厂商: %s", account.Provider)
-		}
+	case config.ProviderAliyun:
 		if ak == "" || sk == "" {
 			return nil, fmt.Errorf("阿里云 (Alidns) 缺少 AccessKey ID 或 AccessKey Secret")
 		}
@@ -102,6 +99,18 @@ func CreateProviderWithClient(account config.Account, creds config.Credentials, 
 		}
 		return NewHuaweiProvider(client, token, account.ID), nil
 
+	case config.ProviderVolcengine:
+		if ak == "" || sk == "" {
+			return nil, fmt.Errorf("火山引擎 DNS 缺少 AccessKey ID 或 SecretAccessKey")
+		}
+		return NewVolcengineProvider(client, ak, sk, creds.Region, account.ID), nil
+
+	case config.ProviderBaota:
+		if creds.AccountID == "" || ak == "" || sk == "" {
+			return nil, fmt.Errorf("宝塔 DNS 缺少 Account ID、Access Key 或 Secret Key")
+		}
+		return NewBaotaProvider(client, creds.AccountID, ak, sk, account.ID), nil
+
 	case config.ProviderPorkbun:
 		key := firstNonEmpty(creds.ApiKey, creds.AccessKeyId)
 		secret := firstNonEmpty(creds.SecretApiKey, creds.ApiSecret)
@@ -127,6 +136,24 @@ func CreateProviderWithClient(account config.Account, creds config.Credentials, 
 			return nil, fmt.Errorf("GoDaddy 缺少 API Key 或 API Secret")
 		}
 		return NewGoDaddyProvider(client, ak, sk, account.ID), nil
+
+	case config.ProviderVultr:
+		if token == "" {
+			return nil, fmt.Errorf("Vultr 缺少 API Token")
+		}
+		return NewVultrProvider(client, token, account.ID), nil
+
+	case config.ProviderBunny:
+		if token == "" {
+			return nil, fmt.Errorf("Bunny DNS 缺少 API Key")
+		}
+		return NewBunnyProvider(client, token, account.ID), nil
+
+	case config.ProviderDeSEC:
+		if token == "" {
+			return nil, fmt.Errorf("deSEC 缺少 API Token")
+		}
+		return NewDESECProvider(client, token, account.ID), nil
 
 	case config.ProviderPowerDNS:
 		if creds.ServerUrl == "" || token == "" {

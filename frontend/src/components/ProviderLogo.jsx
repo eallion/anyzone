@@ -11,6 +11,11 @@ import hetznerLogo from "../assets/providers/hetzner.svg";
 import digitalOceanLogo from "../assets/providers/digitalocean.svg";
 import godaddyLogo from "../assets/providers/godaddy.svg";
 import powerDnsLogo from "../assets/providers/powerdns.svg";
+import volcengineLogo from "../assets/providers/volcengine.png";
+import baotaLogo from "../assets/providers/baota.png";
+import vultrLogo from "../assets/providers/vultr.png";
+import bunnyLogo from "../assets/providers/bunny.png";
+import desecLogo from "../assets/providers/desec.png";
 
 const PROVIDER_LOGOS = {
   cloudflare: cloudflareLogo,
@@ -24,6 +29,11 @@ const PROVIDER_LOGOS = {
   hetzner: hetznerLogo,
   digitalocean: digitalOceanLogo,
   godaddy: godaddyLogo,
+  volcengine: volcengineLogo,
+  baota: baotaLogo,
+  vultr: vultrLogo,
+  bunny: bunnyLogo,
+  desec: desecLogo,
   powerdns: powerDnsLogo,
 };
 

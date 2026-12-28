@@ -5,6 +5,7 @@ export namespace config {
 	    name: string;
 	    provider: string;
 	    encrypted_credentials: string;
+	    credential_hint?: string;
 	    custom_proxy?: string;
 	    // Go type: time
 	    created_at: any;
@@ -19,6 +20,7 @@ export namespace config {
 	        this.name = source["name"];
 	        this.provider = source["provider"];
 	        this.encrypted_credentials = source["encrypted_credentials"];
+	        this.credential_hint = source["credential_hint"];
 	        this.custom_proxy = source["custom_proxy"];
 	        this.created_at = this.convertValues(source["created_at"], null);
 	    }

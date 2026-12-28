@@ -4,6 +4,8 @@ export const NS_PLATFORM_LABELS = {
   cloudflare: "Cloudflare",
   aliyun: "阿里云 DNS",
   aliyun_esa: "阿里云 ESA",
+  volcengine: "火山引擎 DNS",
+  baota: "宝塔 DNS",
   tencent_cloud: "腾讯云 DNS",
   tencent_edgeone: "腾讯云 EdgeOne",
   dnspod: "DNSPod",
@@ -12,8 +14,10 @@ export const NS_PLATFORM_LABELS = {
   hetzner: "Hetzner DNS",
   digitalocean: "DigitalOcean",
   godaddy: "GoDaddy",
+  vultr: "Vultr",
+  bunny: "Bunny DNS",
+  desec: "deSEC",
   powerdns: "PowerDNS",
-  baota: "宝塔 DNS",
 };
 
 export function providerLabel(key, metaByKey) {

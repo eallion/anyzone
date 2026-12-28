@@ -26,6 +26,10 @@ var providerNSSuffixes = []struct {
 	Suffixes []string
 }{
 	{"cloudflare", []string{"cloudflare.com"}},
+	{"volcengine", []string{"volces.com"}},
+	{"vultr", []string{"vultr.com"}},
+	{"bunny", []string{"bunny.net"}},
+	{"desec", []string{"desec.io", "desec.org"}},
 	// 阿里云 ESA 的站点 NS 由 ESA 分配（如 male1-1.ialicdn.com），与云解析 DNS 的 alidns.com 区分。
 	{"aliyun_esa", []string{"ialicdn.com"}},
 	{"aliyun", []string{"alidns.com", "hichina.com", "alibabadns.com", "alicloud-dns.com"}},

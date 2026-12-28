@@ -17,6 +17,7 @@ const emptyCred = () => ({
   ak: "",
   sk: "",
   region: "",
+  btAccountId: "",
   dpMode: "token",
   dpId: "",
   dpToken: "",
@@ -46,6 +47,10 @@ function credFromDetail(kind, creds = {}) {
       c.dpId = creds.token_id || "";
       c.dpToken = creds.token || "";
     }
+  } else if (kind === "baota") {
+    c.btAccountId = creds.account_id || "";
+    c.ak = creds.access_key_id || "";
+    c.sk = creds.access_key_secret || "";
   } else if (kind === "porkbun") {
     c.pbKey = creds.api_key || creds.access_key_id || "";
     c.pbSecret = creds.secret_api_key || creds.api_secret || "";
@@ -75,6 +80,14 @@ function collectCreds(meta, c) {
     }
     if (!c.dpId.trim() || !c.dpToken.trim()) throw new Error("请输入 DNSPod Token ID 和 Token");
     return JSON.stringify({ token_id: c.dpId.trim(), token: c.dpToken.trim() });
+  }
+  if (kind === "baota") {
+    if (!c.btAccountId.trim() || !c.ak.trim() || !c.sk.trim()) throw new Error("请输入 Account ID、Access Key 和 Secret Key");
+    return JSON.stringify({
+      account_id: c.btAccountId.trim(),
+      access_key_id: c.ak.trim(),
+      access_key_secret: c.sk.trim(),
+    });
   }
   if (kind === "porkbun") {
     if (!c.pbKey.trim() || !c.pbSecret.trim()) throw new Error("请输入 Porkbun API Key 和 Secret API Key");
@@ -312,6 +325,31 @@ export default function AccountDialog({ open, mode, account, metas, metaByKey, o
                           />
                         </>
                       )}
+                    </>
+                  )}
+                  {meta.cred_kind === "baota" && (
+                    <>
+                      <Input
+                        label="Account ID"
+                        value={form.cred.btAccountId}
+                        onChange={(e) => updateCred("btAccountId", e.target.value)}
+                        placeholder="acct_..."
+                        required
+                      />
+                      <SensitiveInput
+                        label="Access Key"
+                        value={form.cred.ak}
+                        onValueChange={(v) => updateCred("ak", v)}
+                        placeholder="ak_..."
+                        required
+                      />
+                      <SensitiveInput
+                        label="Secret Key"
+                        value={form.cred.sk}
+                        onValueChange={(v) => updateCred("sk", v)}
+                        placeholder="sk_..."
+                        required
+                      />
                     </>
                   )}
                   {meta.cred_kind === "porkbun" && (

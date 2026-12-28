@@ -8,16 +8,16 @@ AnyZone 是一个本地运行的跨平台 DNS 解析管理桌面客户端，基�
 
 仅列出已实现真实 API 适配的厂商：
 
-- 国内：阿里云 DNS（Alidns）、阿里云 ESA、腾讯云 DNS、腾讯云 EdgeOne、DNSPod（Token 或腾讯云 API 密钥）、华为云 DNS
-- 海外：Cloudflare、Porkbun、Hetzner DNS、DigitalOcean、GoDaddy
+- 国内：阿里云 DNS（Alidns）、阿里云 ESA、腾讯云 DNS、腾讯云 EdgeOne、DNSPod（Token 或腾讯云 API 密钥）、华为云 DNS、火山引擎 DNS、宝塔 DNS
+- 海外：Cloudflare、Porkbun、Hetzner DNS、DigitalOcean、GoDaddy、Vultr、Bunny DNS、deSEC
 - 私有：PowerDNS（HTTP API）
 
 厂商展示名、凭据字段、支持记录类型等元数据由后端 `internal/provider/meta.go` 统一下发，前端动态生成表单与筛选项。
 
 ### 域名与解析记录
 
-- 侧栏以树形结构展示云厂商账号与其域名，账号默认收起，点击账号节点或箭头均可展开/收起，可承载大量账号与域名；点击无域名的账号会选中该账号并清空当前域名，不会误展开或串到其他账号；厂商使用官方图标标识。
-- 权威 NS 检测：直连公共 DNS 解析器查询，按后缀边界匹配厂商（覆盖 Cloudflare、阿里云 DNS、阿里云 ESA、腾讯云 DNS、腾讯云 EdgeOne（teodns/edgeone/qeodns）、DNSPod、华为云、Porkbun、Hetzner、DigitalOcean、GoDaddy，并可识别宝塔 DNS 等外部 NS 平台），支持 10 分钟缓存与批量检测；归属以真实公共 DNS 查询结果为准，不以厂商接入状态代替。
+- 侧栏以树形结构展示云厂商账号与其域名，账号默认收起，点击账号节点或箭头均可展开/收起，可承载大量账号与域名；点击无域名的账号会选中该账号并清空当前域名，不会误展开或串到其他账号；厂商使用官方图标标识。账号行显示“账号名称”与副标题“厂商名称 · 脱敏凭据标识”，同一厂商多个不同 Access Key/Token 账号可直接区分；同名账号无凭据标识时追加短账号 ID。
+- 权威 NS 检测：直连公共 DNS 解析器查询，按后缀边界匹配厂商（覆盖 Cloudflare、阿里云 DNS、阿里云 ESA、腾讯云 DNS、腾讯云 EdgeOne（teodns/edgeone/qeodns）、DNSPod、华为云、Porkbun、Hetzner、DigitalOcean、GoDaddy、火山引擎、Vultr、Bunny DNS、deSEC、宝塔 DNS 等），支持 10 分钟缓存与批量检测；归属以真实公共 DNS 查询结果为准，不以厂商接入状态代替。
 - 接入模式与状态：厂商元数据声明 `supports_ns` / `supports_cname` 能力。纯 NS 托管厂商（Cloudflare DNS、阿里云 DNS、DNSPod 等）在权威 NS 与当前厂商不一致时标记“未生效”并提示修改 NS；同时支持 NS 与 CNAME 接入的厂商（如 EdgeOne、阿里云 ESA）或接入方式为 CNAME 的域名，即使权威 NS 在其他厂商（例如 NS 在 Cloudflare、通过 CNAME 接入 EdgeOne）也视为正常，不误报“未生效”，实际权威 NS 仍保留用于信息提示。纯 CNAME 接入平台可在元数据中只声明 `supports_cname`。
 - 域名列表严格按各厂商 API 返回结果展示，不做跨厂商去重：同一域名可以同时出现在多个云厂商账号下，各条目独立保留并可分别管理解析记录；即使公网权威 NS 未指向该厂商，仍可修改该厂商内部的解析记录。已停用、暂停、待生效等状态的域名同样展示，并标注“已停用”“待生效”等状态徽章。
 - 域名筛选：全部 / 正常 / 未生效 / 已隐藏；支持手动隐藏与恢复；账号与域名均支持按名称、状态、厂商排序。只有需要 NS 托管的域名在权威 NS 不匹配时才计入“未生效”；域名列表每页数量默认 10 个，可在设置中调整。

@@ -291,15 +291,56 @@ func (a *App) RestoreAllHiddenZones() error {
 	return a.store.SaveSettings(settings)
 }
 
+func maskCredentialValue(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	r := []rune(value)
+	if len(r) <= 4 {
+		return "****"
+	}
+	if len(r) <= 8 {
+		return string(r[:2]) + "..." + string(r[len(r)-2:])
+	}
+	return string(r[:4]) + "..." + string(r[len(r)-4:])
+}
+
+func credentialHint(providerKey string, creds config.Credentials) string {
+	candidates := []string{}
+	if providerKey == config.ProviderBaota {
+		candidates = append(candidates, creds.AccountID)
+	}
+	candidates = append(candidates, creds.AccessKeyId, creds.TokenId, creds.ApiKey, creds.ApiToken)
+	if providerKey == config.ProviderDNSPod {
+		candidates = append(candidates, creds.TokenId, creds.AccessKeyId)
+	}
+	for _, c := range candidates {
+		if masked := maskCredentialValue(c); masked != "" {
+			return masked
+		}
+	}
+	return ""
+}
+
 // ListAccounts 获取已保存的账号列表（密文不向前端透出明文凭据）
 func (a *App) ListAccounts() ([]config.Account, error) {
-	if _, err := a.checkUnlockedKey(); err != nil {
+	key, err := a.checkUnlockedKey()
+	if err != nil {
 		return nil, err
 	}
 	a.touchActivity()
 
 	accounts := a.store.ListAccounts()
 	for i := range accounts {
+		if accounts[i].EncryptedCredentials != "" {
+			if plain, decErr := security.Decrypt(key, accounts[i].EncryptedCredentials); decErr == nil {
+				var creds config.Credentials
+				if json.Unmarshal(plain, &creds) == nil {
+					accounts[i].CredentialHint = credentialHint(accounts[i].Provider, creds)
+				}
+			}
+		}
 		accounts[i].EncryptedCredentials = "" // 脱敏
 	}
 	return accounts, nil

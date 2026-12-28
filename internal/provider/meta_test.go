@@ -35,7 +35,7 @@ func TestHybridProviderAccessCapabilities(t *testing.T) {
 }
 
 func TestFactoryRejectsRemovedProviders(t *testing.T) {
-	for _, key := range []string{config.ProviderAWSRoute53, config.ProviderVultr, config.ProviderBIND9, "unknown"} {
+	for _, key := range []string{config.ProviderAWSRoute53, config.ProviderBIND9, "unknown"} {
 		if _, err := CreateProviderWithClient(config.Account{Provider: key}, config.Credentials{}, nil); err == nil {
 			t.Fatalf("expected unsupported provider error for %s", key)
 		}

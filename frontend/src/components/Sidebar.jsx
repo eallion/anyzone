@@ -199,6 +199,14 @@ export default function Sidebar({
   const totalVisible = groups.reduce((n, g) => n + g.rows.length, 0);
 
   const groupByAccount = useMemo(() => new Map(groups.map((g) => [g.account.id, g])), [groups]);
+  const accountNameCounts = useMemo(() => {
+    const counts = {};
+    for (const acc of accounts || []) {
+      const key = `${acc.provider}|${acc.name || ""}`;
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    return counts;
+  }, [accounts]);
 
   const openAccount = (id) => {
     setExpandedId(id);
@@ -328,6 +336,13 @@ export default function Sidebar({
               const group = groupByAccount.get(acc.id);
               const rows = group ? group.rows : [];
               const open = expandedId === acc.id;
+              const providerName = metaByKey[acc.provider]?.name || acc.provider || "";
+              const hint = acc.credential_hint || "";
+              const sameNameCount = accountNameCounts[`${acc.provider}|${acc.name || ""}`] || 1;
+              const subtitleParts = [providerName];
+              if (hint) subtitleParts.push(hint);
+              else if (sameNameCount > 1) subtitleParts.push(`#${String(acc.id || "").slice(-6)}`);
+              const accountSubtitle = subtitleParts.filter(Boolean).join(" · ");
               const limit = pageSize > 0 ? pageSize : 0;
               const shown = limit > 0 && !showMore.has(acc.id) ? rows.slice(0, limit) : rows;
               return (
@@ -355,7 +370,10 @@ export default function Sidebar({
                     </button>
                     <div className="nav-left">
                       <ProviderLogo provider={acc.provider} size={18} />
-                      <span className="item-name" title={acc.name}>{acc.name}</span>
+                      <div className="account-text">
+                        <span className="item-name" title={acc.name}>{acc.name}</span>
+                        {accountSubtitle && <span className="account-sub" title={accountSubtitle}>{accountSubtitle}</span>}
+                      </div>
                     </div>
                     <span className="nav-count">{rows.length}</span>
                     <div className="nav-actions" onClick={(e) => e.stopPropagation()}>

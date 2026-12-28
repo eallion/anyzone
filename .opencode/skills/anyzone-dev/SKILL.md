@@ -44,13 +44,16 @@ description: AnyZone 项目开发规范与核心实现约束。修改本项目�
 - 禁止把未实现厂商映射到其他厂商的适配器（例如把 Vultr 映射到 DigitalOcean）。不支持就在元数据中删除并从 UI 移除。
 - 新增厂商必须同时完成：`meta.go` 元数据（含 `supports_ns` / `supports_cname` 接入能力）、真实 API 适配器、`factory.go` 分支、支持记录类型、必要的分页与测试。
 - 所有列表接口必须实现分页循环（域名与解析记录都不能只取第一页）。
-- 凭据字段以 `ProviderMeta.CredKind` 驱动前端动态表单：`token`、`aksk`、`dnspod`、`porkbun`、`server`。
+- 凭据字段以 `ProviderMeta.CredKind` 驱动前端动态表单：`token`、`aksk`、`dnspod`、`porkbun`、`baota`、`server`。
 - 解析类型筛选项 = 当前厂商支持类型 ∪ 当前记录实际返回类型，以兼容不同套餐（含 VIP）返回的额外类型。
 - 解析线路能力以 `ProviderMeta.SupportsLines` 为准；前端线路列、线路筛选与记录表单线路字段都必须受该标志控制，后端不支持的厂商 `GetSupportLines` 返回 `nil`；线路筛选与表单使用树形可搜索 `LineTreeSelect`。
 - 线路列表必须反映 API 返回的当前套餐权限与层级：阿里云 `DescribeSupportLines` 按 `FatherCode` 建树（`LineCode` 为提交值、`LineName` 为节点名、`LineDisplayName` 为完整名）；腾讯云优先 `DescribeRecordLineCategoryList`，按 `Useful=true` 过滤并按 `SubGroup` 建树（`LineName` 为提交值），失败时回退 `DescribeRecordLineList`；DNSPod 优先 `Record.Line.Category`（`useful/subgroup`），失败回退 `Record.Line`。`LineInfo` 通过 `children` 承载子树，禁止静态硬编码线路。
 - 不自动隐藏 NS 未生效域名：移除 `auto_hide_mismatched_ns` 设置后，域名列表仅依据手动 `hidden_zones` 与筛选 Tabs 过滤，未生效域名保留并提示修改 NS。`Store.load` 检测到旧配置 `auto_hide_mismatched_ns=true` 且存在 `hidden_zones` 时清空一次隐藏列表，避免历史自动隐藏残留。
 - 域名列表必须按各厂商 API 原始返回展示，禁止按公网 NS 归属跨厂商去重或隐藏：同一域名可在多个云厂商下同时出现；NS 不指向当前厂商时仍允许修改该厂商内部记录。是否显示“未生效”按厂商接入能力与接入方式判断：纯 NS 厂商（`supports_ns=true && supports_cname=false`）才因 NS 不匹配标记未生效；`supports_cname=true` 的厂商或 `access_type=CNAME` 的域名不因权威 NS 在其他厂商而标记未生效（如 NS 在 Cloudflare、CNAME 接入 EdgeOne/ESA 等）。
 - 停用域名必须返回：腾讯云 DNSPod / EdgeOne 的域名列表同时拉取 `PAUSE` 分组并按 ID 去重，EdgeOne 解析 `Paused` 标记映射为 `disabled`；DNSPod 经典 API 补充 `pause` 分组；各厂商非正常状态映射到 `status`，前端展示状态徽章。
+- 火山引擎 DNS 使用 OpenAPI `ListZones`/`ListRecords`/`CreateRecord`/`UpdateRecord`/`DeleteRecord`/`ListLines`，版本 `2018-08-01`，区域 `cn-beijing`，签名 HMAC-SHA256；MX/SRV 优先级与记录值拆分/合并处理。
+- 宝塔 DNS 使用 `https://dmp.bt.cn` 的 `/api/v1/dns/*` 接口，HMAC-SHA256 签名（Account ID + Access Key + Secret Key），域名类型 1/2 与 local_id 组合编码 zone ID，每日限额 2000 次。
+- 域名列表账号副标题显示厂商名称与脱敏凭据标识（`ListAccounts` 解密后仅返回掩码 hint），同一厂商不同 Access Key/Token 的账号可直接区分；不得向前端透出完整凭据。
 
 ## 安全与会话
 
@@ -68,7 +71,7 @@ description: AnyZone 项目开发规范与核心实现约束。修改本项目�
 - 代理地址或协议非法时直接返回错误，禁止静默降级直连。
 - NS 查询直接使用公共解析器并带缓存；失败缓存时间应短于成功缓存。
 - NS 后缀匹配必须按域名标签边界（`ns == suffix || strings.HasSuffix(ns, "."+suffix)`），禁止裸 `strings.Contains`。
-- 厂商识别使用有序列表，禁止遍历 map 导致结果不确定；阿里云 ESA 使用 `ialicdn.com`，阿里云 DNS 使用 `alidns.com/hichina.com/alibabadns.com/alicloud-dns.com`，EdgeOne 使用 `teodns.*`/`edgeone.*`/`qeodns.com`，宝塔 DNS 使用 `baotadns.com`/`51dns.com`（仅用于归属识别与标注，无适配器）。
+- 厂商识别使用有序列表，禁止遍历 map 导致结果不确定；阿里云 ESA 使用 `ialicdn.com`，阿里云 DNS 使用 `alidns.com/hichina.com/alibabadns.com/alicloud-dns.com`，EdgeOne 使用 `teodns.*`/`edgeone.*`/`qeodns.com`，火山引擎使用 `volces.com`，Vultr 使用 `vultr.com`，Bunny 使用 `bunny.net`，deSEC 使用 `desec.io`/`desec.org`，宝塔 DNS 使用 `baotadns.com`/`51dns.com`。
 - 前端 NS 归属必须来自 `CheckZonesNSBatch` 对每个账号域名条目的真实权威 NS 查询结果，禁止用列表接口返回的 `ns_status`/`detected_provider` 预填缓存或跳过检测；ESA/EdgeOne 的 CNAME 接入域名同样需要查询真实权威 NS，再按检测结果归属到实际 DNS 厂商。
 - 查询失败时 `IsMatched=false`、状态 `query_failed`，前端单独显示“检测失败”。
 - 前端 `zoneTree.js` 不按 NS 检测结果重新归属或去重；NS 检测结果与厂商能力、`zone.access_type` 共同计算有效状态，只有纯 NS 厂商的 NS 不匹配才显示“未生效”，支持 CNAME 的厂商/域名保留真实权威 NS 信息但不误报未生效。

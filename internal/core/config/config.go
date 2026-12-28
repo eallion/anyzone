@@ -15,6 +15,7 @@ const (
 	ProviderTencentEdgeOne = "tencent_edgeone"
 	ProviderHuawei         = "huawei"
 	ProviderVolcengine     = "volcengine"
+	ProviderBaota          = "baota"
 	ProviderBaidu          = "baidu"
 
 	// 国际云巨头
@@ -59,8 +60,9 @@ type Account struct {
 	ID                   string    `json:"id"`
 	Name                 string    `json:"name"`
 	Provider             string    `json:"provider"`
-	EncryptedCredentials string    `json:"encrypted_credentials"`  // AES-256 加密后的凭据 JSON 字符串
-	CustomProxy          string    `json:"custom_proxy,omitempty"` // 单账号特定代理（可选）
+	EncryptedCredentials string    `json:"encrypted_credentials"`     // AES-256 加密后的凭据 JSON 字符串
+	CredentialHint       string    `json:"credential_hint,omitempty"` // 仅用于界面区分的脱敏凭据标识（不落盘）
+	CustomProxy          string    `json:"custom_proxy,omitempty"`    // 单账号特定代理（可选）
 	CreatedAt            time.Time `json:"created_at"`
 }
 
@@ -79,6 +81,9 @@ type Credentials struct {
 	// 腾讯云 / DNSPod 经典 Token
 	TokenId string `json:"token_id,omitempty"`
 	Token   string `json:"token,omitempty"`
+
+	// 宝塔域名 API 密钥
+	AccountID string `json:"account_id,omitempty"`
 
 	// 自建服务器 / 私有 DNS (PowerDNS / BIND 9 / AdGuard)
 	ServerUrl string `json:"server_url,omitempty"`

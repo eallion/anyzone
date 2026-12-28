@@ -189,3 +189,20 @@ func TestAutoLockExpiresSession(t *testing.T) {
 		t.Fatal("expected expired session to be rejected")
 	}
 }
+
+func TestCredentialHintMasksIdentifier(t *testing.T) {
+	cases := []struct {
+		provider string
+		creds    config.Credentials
+		want     string
+	}{
+		{config.ProviderVolcengine, config.Credentials{AccessKeyId: "AKLTabcdefgh1234567890"}, "AKLT...7890"},
+		{config.ProviderBaota, config.Credentials{AccountID: "acct_abcdefgh12345678", AccessKeyId: "ak_12345678"}, "acct...5678"},
+		{config.ProviderCloudflare, config.Credentials{ApiToken: "cf-token-1234567890"}, "cf-t...7890"},
+	}
+	for _, tc := range cases {
+		if got := credentialHint(tc.provider, tc.creds); got != tc.want {
+			t.Fatalf("credentialHint(%s) = %q, want %q", tc.provider, got, tc.want)
+		}
+	}
+}
