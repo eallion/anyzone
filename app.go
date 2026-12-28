@@ -785,6 +785,187 @@ func (a *App) BatchDeleteRecords(accountID, zoneID, zoneName string, recordIDs [
 	return errs, nil
 }
 
+func findAccountByID(accounts []config.Account, id string) (config.Account, bool) {
+	for _, acc := range accounts {
+		if acc.ID == id {
+			return acc, true
+		}
+	}
+	return config.Account{}, false
+}
+
+func normalizeZoneNameForMigration(name string) string {
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
+}
+
+func (a *App) buildMigrationPlan(req provider.MigrationRequest) (provider.MigrationPlan, provider.DNSProvider, error) {
+	if strings.TrimSpace(req.SourceAccountID) == "" || strings.TrimSpace(req.SourceZoneName) == "" ||
+		strings.TrimSpace(req.TargetAccountID) == "" || strings.TrimSpace(req.TargetZoneName) == "" {
+		return provider.MigrationPlan{}, nil, errors.New("源域名和目标域名信息不完整")
+	}
+	if normalizeZoneNameForMigration(req.SourceZoneName) != normalizeZoneNameForMigration(req.TargetZoneName) {
+		return provider.MigrationPlan{}, nil, errors.New("仅支持同一域名之间迁移解析记录")
+	}
+	if req.SourceAccountID == req.TargetAccountID && req.SourceZoneID == req.TargetZoneID {
+		return provider.MigrationPlan{}, nil, errors.New("源域名和目标域名不能相同")
+	}
+
+	accounts := a.store.ListAccounts()
+	sourceAcc, ok := findAccountByID(accounts, req.SourceAccountID)
+	if !ok {
+		return provider.MigrationPlan{}, nil, errors.New("源账号不存在")
+	}
+	targetAcc, ok := findAccountByID(accounts, req.TargetAccountID)
+	if !ok {
+		return provider.MigrationPlan{}, nil, errors.New("目标账号不存在")
+	}
+	targetMeta, ok := provider.GetProviderMeta(targetAcc.Provider)
+	if !ok {
+		return provider.MigrationPlan{}, nil, fmt.Errorf("暂不支持目标厂商: %s", targetAcc.Provider)
+	}
+	if _, ok := provider.GetProviderMeta(sourceAcc.Provider); !ok {
+		return provider.MigrationPlan{}, nil, fmt.Errorf("暂不支持源厂商: %s", sourceAcc.Provider)
+	}
+
+	sourceProvider, err := a.getProviderForAccount(req.SourceAccountID)
+	if err != nil {
+		return provider.MigrationPlan{}, nil, err
+	}
+	targetProvider, err := a.getProviderForAccount(req.TargetAccountID)
+	if err != nil {
+		return provider.MigrationPlan{}, nil, err
+	}
+
+	sourceCtx, cancelSource := context.WithTimeout(context.Background(), 20*time.Second)
+	sourceRecords, err := sourceProvider.ListRecords(sourceCtx, req.SourceZoneID, req.SourceZoneName)
+	cancelSource()
+	if err != nil {
+		return provider.MigrationPlan{}, nil, fmt.Errorf("读取源域名解析记录失败: %w", err)
+	}
+	targetCtx, cancelTarget := context.WithTimeout(context.Background(), 20*time.Second)
+	targetRecords, err := targetProvider.ListRecords(targetCtx, req.TargetZoneID, req.TargetZoneName)
+	cancelTarget()
+	if err != nil {
+		return provider.MigrationPlan{}, nil, fmt.Errorf("读取目标域名解析记录失败: %w", err)
+	}
+
+	var targetLines []provider.LineInfo
+	if targetMeta.SupportsLines {
+		linesCtx, cancelLines := context.WithTimeout(context.Background(), 15*time.Second)
+		targetLines, err = targetProvider.GetSupportLines(linesCtx, req.TargetZoneID, req.TargetZoneName)
+		cancelLines()
+		if err != nil {
+			return provider.MigrationPlan{}, nil, fmt.Errorf("获取目标域名解析线路失败: %w", err)
+		}
+	}
+
+	plan := provider.BuildMigrationPlan(
+		targetMeta,
+		sourceRecords,
+		targetRecords,
+		targetLines,
+		req.SourceZoneName,
+		req.SelectedIDs,
+		req.ConflictStrategy,
+	)
+	return plan, targetProvider, nil
+}
+
+// PreviewRecordMigration 生成迁移预览，只读取源与目标记录，不执行任何写入。
+func (a *App) PreviewRecordMigration(req provider.MigrationRequest) (provider.MigrationPlan, error) {
+	if _, err := a.checkUnlockedKey(); err != nil {
+		return provider.MigrationPlan{}, err
+	}
+	a.touchActivity()
+	plan, _, err := a.buildMigrationPlan(req)
+	return plan, err
+}
+
+// ExecuteRecordMigration 将选中的源解析记录复制到目标域名，不删除源记录，也不修改 NS。
+func (a *App) ExecuteRecordMigration(req provider.MigrationRequest) (provider.MigrationResult, error) {
+	if _, err := a.checkUnlockedKey(); err != nil {
+		return provider.MigrationResult{}, err
+	}
+	a.touchActivity()
+	if len(req.SelectedIDs) == 0 {
+		return provider.MigrationResult{}, errors.New("请选择要迁移的解析记录")
+	}
+
+	plan, targetProvider, err := a.buildMigrationPlan(req)
+	if err != nil {
+		return provider.MigrationResult{}, err
+	}
+	if len(plan.Items) == 0 {
+		return provider.MigrationResult{}, errors.New("未找到所选的源解析记录，请刷新后重试")
+	}
+
+	results := make([]provider.MigrationItemResult, len(plan.Items))
+	sem := make(chan struct{}, 5)
+	var wg sync.WaitGroup
+
+	for i, item := range plan.Items {
+		if item.Action != provider.MigrationActionCreate {
+			success := item.Action == provider.MigrationActionDuplicate || item.Action == provider.MigrationActionSkip
+			results[i] = provider.MigrationItemResult{
+				SourceRecordID: item.SourceRecord.ID,
+				Type:           item.SourceRecord.Type,
+				Name:           item.SourceRecord.Name,
+				Content:        item.SourceRecord.Content,
+				Action:         item.Action,
+				Success:        success,
+				Message:        item.Reason,
+			}
+			continue
+		}
+		wg.Add(1)
+		go func(idx int, it provider.MigrationItem) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			rec := *it.TargetRecord
+			rec.ID = ""
+			rec.ZoneID = ""
+			rec.ZoneName = ""
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			created, createErr := targetProvider.CreateRecord(ctx, req.TargetZoneID, req.TargetZoneName, rec)
+			res := provider.MigrationItemResult{
+				SourceRecordID: it.SourceRecord.ID,
+				Type:           it.SourceRecord.Type,
+				Name:           it.SourceRecord.Name,
+				Content:        it.SourceRecord.Content,
+			}
+			if createErr != nil {
+				res.Action = "failed"
+				res.Success = false
+				res.Message = createErr.Error()
+			} else {
+				res.Action = "created"
+				res.Success = true
+				if created != nil {
+					res.CreatedID = created.ID
+				}
+			}
+			results[idx] = res
+		}(i, item)
+	}
+	wg.Wait()
+
+	result := provider.MigrationResult{Items: results}
+	for _, item := range results {
+		switch {
+		case item.Action == "created" && item.Success:
+			result.Created++
+		case item.Success:
+			result.Skipped++
+		default:
+			result.Failed++
+		}
+	}
+	return result, nil
+}
+
 // DeleteRecord 删除一条解析记录
 func (a *App) DeleteRecord(accountID, zoneID, zoneName, recordID string) error {
 	a.touchActivity()

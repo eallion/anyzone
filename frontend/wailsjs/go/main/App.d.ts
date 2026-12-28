@@ -23,6 +23,8 @@ export function DeleteAccount(arg1:string):Promise<void>;
 
 export function DeleteRecord(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
+export function ExecuteRecordMigration(arg1:provider.MigrationRequest):Promise<provider.MigrationResult>;
+
 export function ExportConfig():Promise<string>;
 
 export function GetAccountDetail(arg1:string):Promise<Record<string, any>>;
@@ -50,6 +52,8 @@ export function ListRecords(arg1:string,arg2:string,arg3:string):Promise<Array<p
 export function ListZones(arg1:string):Promise<Array<provider.Zone>>;
 
 export function Lock():Promise<void>;
+
+export function PreviewRecordMigration(arg1:provider.MigrationRequest):Promise<provider.MigrationPlan>;
 
 export function ResetApp():Promise<void>;
 

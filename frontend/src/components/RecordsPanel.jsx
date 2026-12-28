@@ -12,6 +12,7 @@ import {
 } from "@cloudflare/kumo";
 import {
   ArrowClockwiseIcon,
+  ArrowsLeftRightIcon,
   PencilSimpleIcon,
   PlusIcon,
   TrashIcon,
@@ -51,6 +52,8 @@ export default function RecordsPanel({
   onToggleSelectAll,
   onRefresh,
   onAdd,
+  onMigrate,
+  migrateDisabled,
   onEdit,
   onDelete,
   onBatchEdit,
@@ -97,6 +100,15 @@ export default function RecordsPanel({
           )}
         </div>
         <div className="flex flex-none items-center gap-1.5">
+          <Button
+            variant="secondary"
+            icon={<ArrowsLeftRightIcon size={15} />}
+            onClick={onMigrate}
+            disabled={!zone || migrateDisabled}
+            title={migrateDisabled ? "当前没有同域名的其他厂商域名，请先在目标厂商添加域名" : "迁移解析记录"}
+          >
+            迁移
+          </Button>
           <Button variant="secondary" icon={<ArrowClockwiseIcon size={15} />} onClick={onRefresh} disabled={!zone}>
             刷新
           </Button>

@@ -71,20 +71,27 @@ function zoneStatusBadge(zone) {
   return null;
 }
 
-function ZoneBadge({ zone, info, metaByKey }) {
-  const isEdge = zone.provider === "aliyun_esa" || zone.provider === "tencent_edgeone";
+function ZoneBadge({ zone, info, status, metaByKey }) {
+  const meta = metaByKey?.[zone.provider] || null;
   const access = String(zone.access_type || "").toUpperCase();
+  const supportsCNAME = !!meta?.supports_cname;
+  const supportsNS = !!meta?.supports_ns;
+  const effectiveStatus = status || info?.status || "pending";
   const statusBadge = zoneStatusBadge(zone);
-  if (isEdge && access === "CNAME") {
+  const actualNS = (info?.actual_ns || []).slice(0, 2).join(", ");
+  const cnameAccess = access === "CNAME" || (supportsCNAME && !supportsNS);
+  if (cnameAccess) {
     return (
       <>
-        <Badge variant="secondary">CNAME</Badge>
+        <Badge variant="secondary" title={actualNS ? `实际权威 NS: ${actualNS}` : undefined}>CNAME</Badge>
         {statusBadge || <Badge variant="success">正常</Badge>}
       </>
     );
   }
-  const nsTag = isEdge ? <Badge variant="secondary">NS</Badge> : null;
-  if (!info || info.status === "pending") {
+  const nsTag = supportsCNAME && supportsNS
+    ? <Badge variant="secondary" title={actualNS ? `实际权威 NS: ${actualNS}` : undefined}>NS</Badge>
+    : null;
+  if (!info || effectiveStatus === "pending") {
     return (
       <>
         {nsTag}
@@ -93,7 +100,7 @@ function ZoneBadge({ zone, info, metaByKey }) {
       </>
     );
   }
-  if (info.status === "matched") {
+  if (effectiveStatus === "matched") {
     return (
       <>
         {nsTag}
@@ -101,7 +108,7 @@ function ZoneBadge({ zone, info, metaByKey }) {
       </>
     );
   }
-  if (info.status === "mismatched") {
+  if (effectiveStatus === "mismatched") {
     const ns = (info.actual_ns || []).slice(0, 2).join(", ");
     const detected = info.detected_provider;
     const target =
@@ -122,7 +129,7 @@ function ZoneBadge({ zone, info, metaByKey }) {
       </>
     );
   }
-  if (info.status === "query_failed") {
+  if (effectiveStatus === "query_failed") {
     return (
       <>
         {nsTag}
@@ -447,7 +454,7 @@ export default function Sidebar({
                                   />
                                 </div>
                                 <div className="zone-meta">
-                                  <ZoneBadge zone={z} info={row.info} metaByKey={metaByKey} />
+                                  <ZoneBadge zone={z} info={row.info} status={row.status} metaByKey={metaByKey} />
                                 </div>
                               </div>
                             );

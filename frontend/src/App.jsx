@@ -10,6 +10,7 @@ import RecordDialog from "./components/RecordDialog.jsx";
 import SettingsDialog from "./components/SettingsDialog.jsx";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import BatchEditDialog from "./components/BatchEditDialog.jsx";
+import MigrateRecordsDialog from "./components/MigrateRecordsDialog.jsx";
 import { recordKey, zoneKey } from "./utils.js";
 import { findLine } from "./lineTree.js";
 import { buildZoneTree } from "./zoneTree.js";
@@ -72,6 +73,7 @@ export default function App() {
   const [lineFilter, setLineFilter] = useState("");
   const [selectedKeys, setSelectedKeys] = useState(() => new Set());
   const [batchEditOpen, setBatchEditOpen] = useState(false);
+  const [migrateOpen, setMigrateOpen] = useState(false);
   const debouncedQuery = useDebounced(recordQuery, 120);
   const deferredQuery = useDeferredValue(debouncedQuery);
 
@@ -227,7 +229,7 @@ export default function App() {
 
   /* ---------------- derived zones ---------------- */
 
-  const zoneTree = useMemo(() => buildZoneTree(accounts, zones, nsCache), [accounts, zones, nsCache]);
+  const zoneTree = useMemo(() => buildZoneTree(accounts, zones, nsCache, metaByKey), [accounts, zones, nsCache, metaByKey]);
 
   const filteredGroups = useMemo(() => {
     const filter = zoneFilter;
@@ -273,6 +275,18 @@ export default function App() {
   const selectedRow = selectedDomain ? zoneTree.byDomain[selectedDomain] || null : null;
   const selectedZone = selectedRow ? selectedRow.zone : null;
   const selectedZoneRefKey = selectedZone ? zoneKey(selectedZone) : "";
+
+  const migrationTargets = useMemo(() => {
+    if (!selectedZone) return [];
+    const name = String(selectedZone.name || "").trim().toLowerCase().replace(/\.$/, "");
+    return (zones || [])
+      .filter((z) => z.account_id !== selectedZone.account_id && String(z.name || "").trim().toLowerCase().replace(/\.$/, "") === name)
+      .sort((a, b) => {
+        const p1 = metaByKey[a.provider]?.name || a.provider || "";
+        const p2 = metaByKey[b.provider]?.name || b.provider || "";
+        return p1.localeCompare(p2, "zh-CN") || (a.account_name || "").localeCompare(b.account_name || "", "zh-CN");
+      });
+  }, [zones, selectedZone, metaByKey]);
 
   useEffect(() => {
     setRecordQuery("");
@@ -415,6 +429,7 @@ export default function App() {
     setLines([]);
     setSelectedKeys(new Set());
     setBatchEditOpen(false);
+    setMigrateOpen(false);
     setRecordQuery("");
     setTypeFilter("");
     setLineFilter("");
@@ -886,6 +901,8 @@ export default function App() {
           onToggleSelectAll={handleToggleSelectAll}
           onRefresh={() => setRecordsTick((t) => t + 1)}
           onAdd={() => setRecordDialog({ mode: "add" })}
+          onMigrate={() => setMigrateOpen(true)}
+          migrateDisabled={migrationTargets.length === 0}
           onBatchEdit={() => setBatchEditOpen(true)}
           onBatchDelete={handleBatchDelete}
           onEdit={(rec) => setRecordDialog({ mode: "edit", record: rec })}
@@ -949,6 +966,15 @@ export default function App() {
         records={records.filter((r) => selectedKeys.has(recordKey(r)))}
         onOpenChange={setBatchEditOpen}
         onSubmit={handleBatchSubmit}
+      />
+
+      <MigrateRecordsDialog
+        open={migrateOpen}
+        zone={selectedZone}
+        metaByKey={metaByKey}
+        targets={migrationTargets}
+        initialRecordIds={records.filter((r) => selectedKeys.has(recordKey(r))).map((r) => r.id).filter(Boolean)}
+        onOpenChange={setMigrateOpen}
       />
 
       <SettingsDialog

@@ -243,12 +243,13 @@ func (p *TencentCloudProvider) ListZones(ctx context.Context) ([]Zone, error) {
 			}
 
 			for _, z := range teoParsed.Response.Zones {
-				zoneType := strings.ToLower(z.Type)
-				if zoneType == "" {
-					zoneType = strings.ToLower(z.ZoneType)
-				}
-				if zoneType == "" {
-					zoneType = strings.ToLower(z.AccessType)
+				rawTypes := []string{z.Type, z.ZoneType, z.AccessType}
+				zoneType := ""
+				for _, raw := range rawTypes {
+					if t := strings.ToLower(strings.TrimSpace(raw)); t != "" {
+						zoneType = t
+						break
+					}
 				}
 				zNameLower := strings.ToLower(z.ZoneName)
 
@@ -258,10 +259,14 @@ func (p *TencentCloudProvider) ListZones(ctx context.Context) ([]Zone, error) {
 					continue
 				}
 
-				// 接入类型识别：CNAME 接入 vs NS 接入
+				// 接入类型识别：CNAME 接入 vs NS 接入；兼容不同字段返回 partial/cname
 				accessType := "NS"
-				if zoneType == "partial" || strings.Contains(zoneType, "cname") {
-					accessType = "CNAME"
+				for _, raw := range rawTypes {
+					t := strings.ToLower(strings.TrimSpace(raw))
+					if t == "partial" || strings.Contains(t, "partial") || strings.Contains(t, "cname") {
+						accessType = "CNAME"
+						break
+					}
 				}
 
 				// 状态判定：CNAME 接入模式无需修改权威 NS，直接认定为 matched 正常；NS 接入模式若官方 active 则认定为 matched

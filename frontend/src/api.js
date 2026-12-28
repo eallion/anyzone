@@ -53,6 +53,8 @@ export const api = {
     (await call("BatchUpdateRecords", accountId, zoneId, zoneName, records)) || [],
   batchDeleteRecords: async (accountId, zoneId, zoneName, recordIds) =>
     (await call("BatchDeleteRecords", accountId, zoneId, zoneName, recordIds)) || [],
+  previewRecordMigration: (req) => call("PreviewRecordMigration", req),
+  executeRecordMigration: (req) => call("ExecuteRecordMigration", req),
   getZoneLines: async (accountId, zoneId, zoneName) => (await call("GetZoneLines", accountId, zoneId, zoneName)) || [],
   getProviderMetas: async () => (await call("GetProviderMetas")) || [],
   getAppVersion: () => call("GetAppVersion"),

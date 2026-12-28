@@ -161,6 +161,8 @@ export namespace provider {
 	    supports_lines: boolean;
 	    supports_proxied: boolean;
 	    supports_comments: boolean;
+	    supports_ns: boolean;
+	    supports_cname: boolean;
 	    needs_region?: boolean;
 	    record_types: string[];
 	    ak_label?: string;
@@ -181,11 +183,171 @@ export namespace provider {
 	        this.supports_lines = source["supports_lines"];
 	        this.supports_proxied = source["supports_proxied"];
 	        this.supports_comments = source["supports_comments"];
+	        this.supports_ns = source["supports_ns"];
+	        this.supports_cname = source["supports_cname"];
 	        this.needs_region = source["needs_region"];
 	        this.record_types = source["record_types"];
 	        this.ak_label = source["ak_label"];
 	        this.sk_label = source["sk_label"];
 	        this.help = source["help"];
+	    }
+	}
+	export class MigrationItem {
+	    source_record: Record;
+	    target_record?: Record;
+	    action: string;
+	    can_migrate: boolean;
+	    reason?: string;
+	    warnings?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MigrationItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source_record = this.convertValues(source["source_record"], Record);
+	        this.target_record = this.convertValues(source["target_record"], Record);
+	        this.action = source["action"];
+	        this.can_migrate = source["can_migrate"];
+	        this.reason = source["reason"];
+	        this.warnings = source["warnings"];
+	    }
+	
+	    convertValues(a: any, classs: any, asMap: boolean = false): any {
+	        if (!a) return a;
+	        if (a.slice && a.map) return (a as any[]).map(elem => this.convertValues(elem, classs));
+	        if (asMap) {
+	            for (const key of Object.keys(a)) a[key] = new classs(a[key]);
+	            return a;
+	        }
+	        return new classs(a);
+	    }
+	}
+	export class MigrationItemResult {
+	    source_record_id: string;
+	    type: string;
+	    name: string;
+	    content: string;
+	    action: string;
+	    success: boolean;
+	    message?: string;
+	    created_id?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MigrationItemResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source_record_id = source["source_record_id"];
+	        this.type = source["type"];
+	        this.name = source["name"];
+	        this.content = source["content"];
+	        this.action = source["action"];
+	        this.success = source["success"];
+	        this.message = source["message"];
+	        this.created_id = source["created_id"];
+	    }
+	}
+	export class MigrationPlan {
+	    items: MigrationItem[];
+	    summary: MigrationSummary;
+	
+	    static createFrom(source: any = {}) {
+	        return new MigrationPlan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], MigrationItem);
+	        this.summary = this.convertValues(source["summary"], MigrationSummary);
+	    }
+	
+	    convertValues(a: any, classs: any, asMap: boolean = false): any {
+	        if (!a) return a;
+	        if (a.slice && a.map) return (a as any[]).map(elem => this.convertValues(elem, classs));
+	        if (asMap) {
+	            for (const key of Object.keys(a)) a[key] = new classs(a[key]);
+	            return a;
+	        }
+	        return new classs(a);
+	    }
+	}
+	export class MigrationRequest {
+	    source_account_id: string;
+	    source_zone_id: string;
+	    source_zone_name: string;
+	    target_account_id: string;
+	    target_zone_id: string;
+	    target_zone_name: string;
+	    selected_ids?: string[];
+	    conflict_strategy?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MigrationRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source_account_id = source["source_account_id"];
+	        this.source_zone_id = source["source_zone_id"];
+	        this.source_zone_name = source["source_zone_name"];
+	        this.target_account_id = source["target_account_id"];
+	        this.target_zone_id = source["target_zone_id"];
+	        this.target_zone_name = source["target_zone_name"];
+	        this.selected_ids = source["selected_ids"];
+	        this.conflict_strategy = source["conflict_strategy"];
+	    }
+	}
+	export class MigrationResult {
+	    items: MigrationItemResult[];
+	    created: number;
+	    skipped: number;
+	    failed: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MigrationResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], MigrationItemResult);
+	        this.created = source["created"];
+	        this.skipped = source["skipped"];
+	        this.failed = source["failed"];
+	    }
+	
+	    convertValues(a: any, classs: any, asMap: boolean = false): any {
+	        if (!a) return a;
+	        if (a.slice && a.map) return (a as any[]).map(elem => this.convertValues(elem, classs));
+	        if (asMap) {
+	            for (const key of Object.keys(a)) a[key] = new classs(a[key]);
+	            return a;
+	        }
+	        return new classs(a);
+	    }
+	}
+	export class MigrationSummary {
+	    total: number;
+	    creatable: number;
+	    duplicate: number;
+	    skipped: number;
+	    unsupported: number;
+	    conflict: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MigrationSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.total = source["total"];
+	        this.creatable = source["creatable"];
+	        this.duplicate = source["duplicate"];
+	        this.skipped = source["skipped"];
+	        this.unsupported = source["unsupported"];
+	        this.conflict = source["conflict"];
 	    }
 	}
 	export class Record {

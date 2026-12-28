@@ -42,14 +42,14 @@ description: AnyZone 项目开发规范与核心实现约束。修改本项目�
 ## 厂商适配规则
 
 - 禁止把未实现厂商映射到其他厂商的适配器（例如把 Vultr 映射到 DigitalOcean）。不支持就在元数据中删除并从 UI 移除。
-- 新增厂商必须同时完成：`meta.go` 元数据、真实 API 适配器、`factory.go` 分支、支持记录类型、必要的分页与测试。
+- 新增厂商必须同时完成：`meta.go` 元数据（含 `supports_ns` / `supports_cname` 接入能力）、真实 API 适配器、`factory.go` 分支、支持记录类型、必要的分页与测试。
 - 所有列表接口必须实现分页循环（域名与解析记录都不能只取第一页）。
 - 凭据字段以 `ProviderMeta.CredKind` 驱动前端动态表单：`token`、`aksk`、`dnspod`、`porkbun`、`server`。
 - 解析类型筛选项 = 当前厂商支持类型 ∪ 当前记录实际返回类型，以兼容不同套餐（含 VIP）返回的额外类型。
 - 解析线路能力以 `ProviderMeta.SupportsLines` 为准；前端线路列、线路筛选与记录表单线路字段都必须受该标志控制，后端不支持的厂商 `GetSupportLines` 返回 `nil`；线路筛选与表单使用树形可搜索 `LineTreeSelect`。
 - 线路列表必须反映 API 返回的当前套餐权限与层级：阿里云 `DescribeSupportLines` 按 `FatherCode` 建树（`LineCode` 为提交值、`LineName` 为节点名、`LineDisplayName` 为完整名）；腾讯云优先 `DescribeRecordLineCategoryList`，按 `Useful=true` 过滤并按 `SubGroup` 建树（`LineName` 为提交值），失败时回退 `DescribeRecordLineList`；DNSPod 优先 `Record.Line.Category`（`useful/subgroup`），失败回退 `Record.Line`。`LineInfo` 通过 `children` 承载子树，禁止静态硬编码线路。
 - 不自动隐藏 NS 未生效域名：移除 `auto_hide_mismatched_ns` 设置后，域名列表仅依据手动 `hidden_zones` 与筛选 Tabs 过滤，未生效域名保留并提示修改 NS。`Store.load` 检测到旧配置 `auto_hide_mismatched_ns=true` 且存在 `hidden_zones` 时清空一次隐藏列表，避免历史自动隐藏残留。
-- 域名列表必须按各厂商 API 原始返回展示，禁止按公网 NS 归属跨厂商去重或隐藏：同一域名可在多个云厂商下同时出现；NS 不指向当前厂商时仍允许修改该厂商内部记录，仅提示公网解析未生效。
+- 域名列表必须按各厂商 API 原始返回展示，禁止按公网 NS 归属跨厂商去重或隐藏：同一域名可在多个云厂商下同时出现；NS 不指向当前厂商时仍允许修改该厂商内部记录。是否显示“未生效”按厂商接入能力与接入方式判断：纯 NS 厂商（`supports_ns=true && supports_cname=false`）才因 NS 不匹配标记未生效；`supports_cname=true` 的厂商或 `access_type=CNAME` 的域名不因权威 NS 在其他厂商而标记未生效（如 NS 在 Cloudflare、CNAME 接入 EdgeOne/ESA 等）。
 - 停用域名必须返回：腾讯云 DNSPod / EdgeOne 的域名列表同时拉取 `PAUSE` 分组并按 ID 去重，EdgeOne 解析 `Paused` 标记映射为 `disabled`；DNSPod 经典 API 补充 `pause` 分组；各厂商非正常状态映射到 `status`，前端展示状态徽章。
 
 ## 安全与会话
@@ -71,8 +71,9 @@ description: AnyZone 项目开发规范与核心实现约束。修改本项目�
 - 厂商识别使用有序列表，禁止遍历 map 导致结果不确定；阿里云 ESA 使用 `ialicdn.com`，阿里云 DNS 使用 `alidns.com/hichina.com/alibabadns.com/alicloud-dns.com`，EdgeOne 使用 `teodns.*`/`edgeone.*`/`qeodns.com`，宝塔 DNS 使用 `baotadns.com`/`51dns.com`（仅用于归属识别与标注，无适配器）。
 - 前端 NS 归属必须来自 `CheckZonesNSBatch` 对每个账号域名条目的真实权威 NS 查询结果，禁止用列表接口返回的 `ns_status`/`detected_provider` 预填缓存或跳过检测；ESA/EdgeOne 的 CNAME 接入域名同样需要查询真实权威 NS，再按检测结果归属到实际 DNS 厂商。
 - 查询失败时 `IsMatched=false`、状态 `query_failed`，前端单独显示“检测失败”。
-- 前端 `zoneTree.js` 不按 NS 检测结果重新归属或去重；NS 检测结果只用于给每个条目显示“正常 / 未生效 / 检测失败”徽章与提示。
+- 前端 `zoneTree.js` 不按 NS 检测结果重新归属或去重；NS 检测结果与厂商能力、`zone.access_type` 共同计算有效状态，只有纯 NS 厂商的 NS 不匹配才显示“未生效”，支持 CNAME 的厂商/域名保留真实权威 NS 信息但不误报未生效。
 - 批量记录接口：`BatchUpdateRecords` / `BatchDeleteRecords` 并发上限 5，返回与入参顺序一致的单条错误数组（空字符串表示成功）；单条失败不影响其他记录，前端按成功/失败数量提示。代理状态仅作用于 A/AAAA/CNAME，优先级仅作用于 MX/SRV。
+- 解析记录迁移：`PreviewRecordMigration` 只读源与目标记录并生成迁移计划，`ExecuteRecordMigration` 仅调用目标厂商 `CreateRecord`，并发上限 5；不得修改 NS、不得删除源记录。仅支持同域名迁移；按目标 `ProviderMeta.RecordTypes` 判断类型支持，映射 TTL（Cloudflare 自动 TTL 与其他厂商 600 秒互转）、线路（按目标 `GetSupportLines` 匹配，失败回落默认线路并提示）、Proxied（目标不支持时关闭）、备注（目标不支持时忽略）；根域名 NS 与 SOA 不迁移；CNAME 与同主机其他类型冲突必须阻断；相同记录跳过，默认允许追加同主机记录，也可选择跳过目标已有同名同类型记录。
 - 配置导入导出：`ExportConfig` / `ImportConfig` 使用 Wails 原生文件对话框；导出内容包含设置与加密账号凭据（不包含明文）；导入前校验账号 ID 唯一、厂商受支持、加密凭据非空、PIN 字段完整，`Store.ReplaceData` 原子替换失败回滚，导入成功后调用 `Lock` 并返回解锁/初始化界面。
 - 侧栏账号节点点击与箭头按钮均切换展开/收起；点击节点时仅在其从收起变为展开的瞬间选中该账号，收起时不改变当前选中域名；点击无域名的账号必须将选中域名清空。
 

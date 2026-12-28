@@ -38,6 +38,10 @@ export function DeleteRecord(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['DeleteRecord'](arg1, arg2, arg3, arg4);
 }
 
+export function ExecuteRecordMigration(arg1) {
+  return window['go']['main']['App']['ExecuteRecordMigration'](arg1);
+}
+
 export function ExportConfig() {
   return window['go']['main']['App']['ExportConfig']();
 }
@@ -92,6 +96,10 @@ export function ListZones(arg1) {
 
 export function Lock() {
   return window['go']['main']['App']['Lock']();
+}
+
+export function PreviewRecordMigration(arg1) {
+  return window['go']['main']['App']['PreviewRecordMigration'](arg1);
 }
 
 export function ResetApp() {

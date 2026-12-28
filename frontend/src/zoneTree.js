@@ -5,7 +5,7 @@ import { zoneKey } from "./utils.js";
  * 不做跨厂商去重：同一域名可以同时出现在多个云厂商账号下，
  * 每个条目独立保留并各自关联自己的权威 NS 检测结果。
  */
-export function buildZoneTree(accounts, zones, nsCache) {
+export function buildZoneTree(accounts, zones, nsCache, metaByKey) {
   const accountList = accounts || [];
   const accountsById = new Map();
   const groupsMap = new Map();
@@ -24,15 +24,22 @@ export function buildZoneTree(accounts, zones, nsCache) {
     if (!groupsMap.has(accountId)) continue;
 
     const info = nsCache[zoneKey(zone)] || null;
-    const status = info?.status || "pending";
+    const rawStatus = info?.status || "pending";
+    const meta = metaByKey?.[zone.provider] || null;
+    const accessType = String(zone.access_type || "").toUpperCase();
+    const cnameCapable = accessType === "CNAME" || !!meta?.supports_cname;
+    const status = rawStatus === "mismatched" && cnameCapable ? "matched" : rawStatus;
     const detected = info?.detected_provider || "";
     const row = {
       domainKey: zoneKey(zone),
       zone,
       info,
+      meta,
       accountId,
       account: accountsById.get(accountId),
       provider: zone.provider,
+      accessType,
+      rawStatus,
       status,
       detectedProvider: detected,
     };
