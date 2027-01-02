@@ -371,7 +371,7 @@ func (m *Model) accountDialogView(st *accountDialogState, panel ui.Element) {
 				ui.TextInput(name).Placeholder("例如：个人 Cloudflare / 公司阿里云").Label("账号备注名称").AutoFocus().Style(inputStyle)
 			})
 			ui.Field("DNS 云平台", func() {
-				ui.SelectNamed(providerKey, providerKeys, func(k string) string {
+				actionSelect(providerKey, providerKeys, func(k string) string {
 					return providerDisplayName(k, metaByKey)
 				}).Label("DNS 云平台").Style(s.Width(s.Fill))
 			})
@@ -405,8 +405,8 @@ func (m *Model) accountDialogView(st *accountDialogState, panel ui.Element) {
 						}
 					case "dnspod":
 						ui.RadioGroup(func() {
-							ui.Radio(dpMode, "token", "DNSPod Token")
-							ui.Radio(dpMode, "secret", "腾讯云 API 密钥")
+							ui.Radio(dpMode, "token", "DNSPod Token").Style(interactiveCursorStyle)
+							ui.Radio(dpMode, "secret", "腾讯云 API 密钥").Style(interactiveCursorStyle)
 						}).Label("认证方式").Style(s.Direction(s.Horizontal), s.Gap(16))
 						ui.Show(func() bool { return dpMode.Get() == "token" }, func() {
 							SensitiveField("DNSPod Token ID", dpID)
@@ -436,17 +436,17 @@ func (m *Model) accountDialogView(st *accountDialogState, panel ui.Element) {
 				ui.TextInput(proxy).Placeholder("留空则继承全局代理设置").Label("专属代理（可选）").Style(inputStyle)
 			})
 			ui.Row().Style(s.Width(s.Fill)).Children(func() {
-				ui.Button("测试连通性").Disabled(func() bool { return saving.Get() || testing.Get() }).OnClick(runTest)
+				actionButton("测试连通性").Disabled(func() bool { return saving.Get() || testing.Get() }).OnClick(runTest)
 			})
 		})
 	})
 
 	ui.Row().Style(dialogActions).Children(func() {
-		ui.Button("取消").Disabled(func() bool { return saving.Get() || testing.Get() }).OnClick(closeDialog)
+		actionButton("取消").Disabled(func() bool { return saving.Get() || testing.Get() }).OnClick(closeDialog)
 		saveLabel := "保存账号"
 		if editing {
 			saveLabel = "保存修改"
 		}
-		ui.PrimaryButton(saveLabel).Disabled(func() bool { return saving.Get() || testing.Get() }).OnClick(runSave)
+		primaryButton(saveLabel).Disabled(func() bool { return saving.Get() || testing.Get() }).OnClick(runSave)
 	})
 }

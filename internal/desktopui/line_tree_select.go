@@ -320,7 +320,7 @@ func lineTreeSelectWith(lines []provider.LineInfo, value *ui.Signal[string], emp
 			func(n *lineNode) string { return n.Key },
 			func(n *lineNode) []*lineNode { return n.Children },
 			func(n *lineNode, r ui.TreeRow) {
-				r.Element().OnClick(func() {
+				r.Element().Style(s.Cursor(s.CursorPointer)).OnClick(func() {
 					if n.ID != "" {
 						choose(n.ID)
 					} else if r.HasChildren() {

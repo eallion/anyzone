@@ -86,7 +86,7 @@ func (m *Model) migrateDialogView(panel ui.Element) {
 		panel.Label("迁移解析记录").Style(dialogPanelStyle)
 		ui.Text("请先选择域名").Style(bodyText)
 		ui.Row().Style(dialogActions).Children(func() {
-			ui.Button("取消").OnClick(func() { m.migrateOpen.Set(false) })
+			actionButton("取消").OnClick(func() { m.migrateOpen.Set(false) })
 		})
 		return
 	}
@@ -321,7 +321,7 @@ func (m *Model) migrateDialogView(panel ui.Element) {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Field("目标厂商与域名", func() {
-					ui.SelectNamed(targetKey, targetKeys, func(k string) string {
+					actionSelect(targetKey, targetKeys, func(k string) string {
 						if t := migrationTargetByKey(targets, k); t != nil {
 							return migrationTargetLabel(*t, metaByKey)
 						}
@@ -331,7 +331,7 @@ func (m *Model) migrateDialogView(panel ui.Element) {
 			})
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Field("目标已有同名同类型记录时", func() {
-					ui.SelectNamed(strategy, []string{"append", "skip_existing"}, func(v string) string {
+					actionSelect(strategy, []string{"append", "skip_existing"}, func(v string) string {
 						if v == "skip_existing" {
 							return "跳过目标已有同名同类型记录"
 						}
@@ -470,17 +470,17 @@ func (m *Model) migrateDialogView(panel ui.Element) {
 
 	ui.Row().Style(dialogActions).Children(func() {
 		ui.Show(func() bool { return result.Get() == nil }, func() {
-			ui.Button("取消").Disabled(func() bool { return loading.Get() || executing.Get() }).OnClick(func() {
+			actionButton("取消").Disabled(func() bool { return loading.Get() || executing.Get() }).OnClick(func() {
 				if !loading.Peek() && !executing.Peek() {
 					m.migrateOpen.Set(false)
 				}
 			})
-			ui.PrimaryButton("开始迁移").Disabled(func() bool {
+			primaryButton("开始迁移").Disabled(func() bool {
 				target := migrationTargetByKey(targets, targetKey.Get())
 				return target == nil || loading.Get() || executing.Get() || plan.Get() == nil || selectedCount.Get() == 0
 			}).OnClick(runExecute)
 		}, func() {
-			ui.PrimaryButton("完成").OnClick(func() { m.migrateOpen.Set(false) })
+			primaryButton("完成").OnClick(func() { m.migrateOpen.Set(false) })
 		})
 	})
 }

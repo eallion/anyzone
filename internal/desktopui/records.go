@@ -13,6 +13,11 @@ import (
 
 var recordTypeOrder = []string{"A", "AAAA", "CNAME", "TXT", "MX", "NS", "SRV", "CAA", "HTTPS", "SVCB", "ALIAS", "PTR", "TLSA", "SSHFP", "SPF", "LOC", "NAPTR", "DS"}
 
+const (
+	recordTypeColumnWidth = 80
+	recordRowHeight       = 44
+)
+
 func typeVariant(typ string) string {
 	switch strings.ToUpper(typ) {
 	case "A", "AAAA":
@@ -168,7 +173,7 @@ func (m *Model) recordsContentWidth() float32 {
 
 func recordTableColumns(contentWidth float32, supportsLines, showComment bool) []ui.TableColumn {
 	width := int(contentWidth)
-	fixed := 40 + 62 + 58 + 72 + 88
+	fixed := 40 + recordTypeColumnWidth + 58 + 72 + 88
 	if supportsLines {
 		fixed += 84
 	}
@@ -185,7 +190,7 @@ func recordTableColumns(contentWidth float32, supportsLines, showComment bool) [
 	}
 	cols := []ui.TableColumn{
 		{Title: "", Width: float32(40), Fixed: true},
-		{Title: "类型", Width: 62},
+		{Title: "类型", Width: recordTypeColumnWidth},
 		{Title: "主机记录", Width: float32(nameW), MinWidth: 90},
 		{Title: "记录值", Width: float32(contentW), MinWidth: 100},
 	}
@@ -366,15 +371,15 @@ func (m *Model) recordsPanel() {
 					}
 					return true
 				}, nil)
-				migrateBtn := ui.Button("迁移").Disabled(migrateDisabled).OnClick(func() { m.OpenMigration() })
+				migrateBtn := actionButton("迁移").Disabled(migrateDisabled).OnClick(func() { m.OpenMigration() })
 				migrateBtn.Tooltip(func() string {
 					if migrateDisabled.Get() {
 						return "当前没有同域名的其他厂商域名，请先在目标厂商添加域名"
 					}
 					return "迁移解析记录"
 				})
-				ui.Button("刷新").Disabled(func() bool { return selectedZoneMemo.Get() == nil }).OnClick(m.RefreshRecords)
-				ui.PrimaryButton("新增记录").Disabled(func() bool { return selectedZoneMemo.Get() == nil }).OnClick(func() { m.OpenRecordDialog("") })
+				actionButton("刷新").Disabled(func() bool { return selectedZoneMemo.Get() == nil }).OnClick(m.RefreshRecords)
+				primaryButton("新增记录").Disabled(func() bool { return selectedZoneMemo.Get() == nil }).OnClick(func() { m.OpenRecordDialog("") })
 			})
 		})
 
@@ -385,7 +390,7 @@ func (m *Model) recordsPanel() {
 				Label("搜索解析记录").
 				Ref(&m.searchInput).
 				Style(s.Grow(1), s.MinWidth(0), s.Height(34))
-			ui.SelectNamed(typeSel, typeOptionsMemo, func(v string) string {
+			actionSelect(typeSel, typeOptionsMemo, func(v string) string {
 				if v == "" {
 					return "全部类型"
 				}
@@ -420,10 +425,10 @@ func (m *Model) recordsPanel() {
 				return fmt.Sprintf("全选当前筛选结果（%d 条）", len(filteredMemo.Get()))
 			}).Style(smallText)
 			ui.Spacer()
-			ui.Button("批量修改").
+			actionButton("批量修改").
 				Disabled(func() bool { return selectedCountMemo.Get() == 0 }).
 				OnClick(func() { m.OpenBatchEdit() })
-			ui.Button("批量删除").
+			actionButton("批量删除").
 				Disabled(func() bool { return selectedCountMemo.Get() == 0 }).
 				OnClick(m.confirmBatchDelete)
 		})
@@ -444,7 +449,7 @@ func (m *Model) recordsPanel() {
 			ui.Show(func() bool { return !m.recordsLoading.Get() && m.recordsError.Get() != "" }, func() {
 				ui.Column().Style(emptyStateStyle).Children(func() {
 					ui.Text(func() string { return "加载失败：" + m.recordsError.Get() }).Style(s.TextColor(s.Palette.Danger), s.FontSize(13))
-					ui.Button("重试").OnClick(m.RefreshRecords)
+					actionButton("重试").OnClick(m.RefreshRecords)
 				})
 			})
 			ui.Show(func() bool {
@@ -481,7 +486,7 @@ func (m *Model) recordsPanel() {
 					ui.Table(filteredMemo, func(row *recordRow) string { return row.SelectKey }, cols, func(row *recordRow, col int) {
 						m.recordCell(row, col, supportsLines, showComment)
 					}).
-						RowHeight(36).
+						RowHeight(recordRowHeight).
 						RowLabel(func(row *recordRow) string { return row.Record.Name + " " + row.Record.Type }).
 						Label("解析记录列表").
 						VirtualColumns().

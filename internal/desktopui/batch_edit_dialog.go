@@ -42,7 +42,7 @@ func (m *Model) batchEditDialogView(panel ui.Element) {
 		panel.Label("批量修改解析记录").Style(dialogPanelStyle)
 		ui.Text("请先选择域名").Style(bodyText)
 		ui.Row().Style(dialogActions).Children(func() {
-			ui.Button("取消").OnClick(func() { m.batchEditOpen.Set(false) })
+			actionButton("取消").OnClick(func() { m.batchEditOpen.Set(false) })
 		})
 		return
 	}
@@ -201,7 +201,7 @@ func (m *Model) batchEditDialogView(panel ui.Element) {
 					if supportsProxied {
 						ui.Column().Style(s.Width(180), s.NoShrink(true)).Children(func() {
 							ui.Field("代理状态", func() {
-								ui.SelectNamed(proxied, []string{"keep", "true", "false"}, proxiedLabel).Label("代理状态").Style(s.Width(s.Fill))
+								actionSelect(proxied, []string{"keep", "true", "false"}, proxiedLabel).Label("代理状态").Style(s.Width(s.Fill))
 							})
 						})
 					}
@@ -210,11 +210,11 @@ func (m *Model) batchEditDialogView(panel ui.Element) {
 		})
 	})
 	ui.Row().Style(dialogActions).Children(func() {
-		ui.Button("取消").Disabled(saving).OnClick(func() {
+		actionButton("取消").Disabled(saving).OnClick(func() {
 			if !saving.Peek() {
 				m.batchEditOpen.Set(false)
 			}
 		})
-		ui.PrimaryButton("批量修改").Disabled(func() bool { return saving.Get() || len(records) == 0 }).OnClick(runSubmit)
+		primaryButton("批量修改").Disabled(func() bool { return saving.Get() || len(records) == 0 }).OnClick(runSubmit)
 	})
 }

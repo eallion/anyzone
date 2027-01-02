@@ -36,6 +36,70 @@ func Badge(text, variant string) ui.Element {
 	return ui.Badge(text).Style(badgeStyle(variant))
 }
 
+func actionButton[V ui.StringValue](label V) ui.Element {
+	return ui.Button(label).Style(interactiveCursorStyle)
+}
+
+func primaryButton[V ui.StringValue](label V) ui.Element {
+	return ui.PrimaryButton(label).Style(interactiveCursorStyle)
+}
+
+func listReader[T any, V ui.ListValue[T]](v V) func() []T {
+	switch x := any(v).(type) {
+	case []T:
+		return func() []T { return x }
+	case func() []T:
+		return x
+	case *ui.Signal[[]T]:
+		return x.Get
+	case *ui.Memo[[]T]:
+		return x.Get
+	}
+	return func() []T { return nil }
+}
+
+func actionSelect[V ui.ListValue[string]](selected *ui.Signal[string], options V, name func(string) string) ui.Element {
+	read := listReader[string](options)
+	label := func(v string) string {
+		if name != nil {
+			return name(v)
+		}
+		return v
+	}
+	sel := ui.SelectBase(selected)
+	trigger := sel.Trigger.Style(selectTriggerStyle, interactiveCursorStyle)
+	trigger.Children(func() {
+		ui.Text(func() string { return label(selected.Get()) }).
+			Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0), s.TextAlign(s.Start))
+		iconElement("chevron-down", svgChevronDown, 13)
+	})
+	sel.Popup(func(panel ui.Element) {
+		panel.Style(selectPanelStyle)
+		for _, option := range read() {
+			value := option
+			item := sel.Item(value)
+			item.Label(func() string { return label(value) }).Style(selectOptionStyle).Children(func() {
+				ui.Text(func() string {
+					if selected.Get() == value {
+						return "✓"
+					}
+					return ""
+				}).Style(s.Width(12), s.NoShrink(true))
+				ui.Text(func() string { return label(value) })
+			})
+		}
+	})
+	return trigger
+}
+
+func actionSwitch(on *ui.Signal[bool], label string) ui.Element {
+	return ui.Switch(on, label).Style(interactiveCursorStyle)
+}
+
+func actionCheckbox(checked *ui.Signal[bool], label string) ui.Element {
+	return ui.Checkbox(checked, label).Style(interactiveCursorStyle)
+}
+
 // CopyValue 显示可截断的值并提供复制完整内容的按钮与反馈。
 func CopyValue(value string) {
 	copied := ui.NewSignal(false)

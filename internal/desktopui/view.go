@@ -114,11 +114,11 @@ func (m *Model) topBar() {
 					return "直连模式"
 				})
 			})
-			ui.Button("主题").
+			actionButton("主题").
 				Tooltip(func() string { return "切换主题，当前 " + m.themeSetting.Get() }).
 				OnClick(m.ToggleTheme)
-			ui.Button("设置").Tooltip("系统设置").OnClick(m.OpenSettings)
-			ui.Button("锁定").Tooltip("立即锁定 (Ctrl+L)").OnClick(m.Lock)
+			actionButton("设置").Tooltip("系统设置").OnClick(m.OpenSettings)
+			actionButton("锁定").Tooltip("立即锁定 (Ctrl+L)").OnClick(m.Lock)
 		})
 	})
 }

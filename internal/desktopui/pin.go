@@ -85,7 +85,7 @@ func (m *Model) pinScreen(setup bool) {
 				Style(inputStyle)
 			ui.Text(func() string { return errMsg.Get() }).
 				Style(s.Of(s.FontSize(13), s.TextColor(s.Palette.Danger), s.MinHeight(20)))
-			ui.PrimaryButton(func() string {
+			primaryButton(func() string {
 				if busy.Get() {
 					if setup {
 						return "初始化中..."
@@ -99,7 +99,7 @@ func (m *Model) pinScreen(setup bool) {
 			}).Disabled(busy).OnClick(submit).Style(s.Width(s.Fill))
 			if !setup {
 				ui.Row().Style(s.Of(s.Justify(s.Center), s.Width(s.Fill))).Children(func() {
-					ui.Button("忘记 PIN 码？重置应用").OnClick(func() {
+					actionButton("忘记 PIN 码？重置应用").OnClick(func() {
 						m.Confirm(
 							"重置应用",
 							"PIN 码采用本地加密，无法找回。重置将清空本地全部账号与凭据，且无法恢复。确定继续吗？",

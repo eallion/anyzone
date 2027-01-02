@@ -63,34 +63,58 @@ func darkTheme() *ui.Theme {
 
 // 语义色（亮暗成对），避免在绑定里手工拼接颜色。
 var (
-	badgeInfoBg     = s.LightDark(s.Hex("#dbeafe"), s.Hex("#1e3a8a"))
-	badgeInfoFg     = s.LightDark(s.Hex("#1d4ed8"), s.Hex("#bfdbfe"))
-	badgeSuccessBg  = s.LightDark(s.Hex("#dcfce7"), s.Hex("#14532d"))
-	badgeSuccessFg  = s.LightDark(s.Hex("#15803d"), s.Hex("#86efac"))
-	badgeWarningBg  = s.LightDark(s.Hex("#fef3c7"), s.Hex("#78350f"))
-	badgeWarningFg  = s.LightDark(s.Hex("#b45309"), s.Hex("#fde68a"))
-	badgeErrorBg    = s.LightDark(s.Hex("#fee2e2"), s.Hex("#7f1d1d"))
-	badgeErrorFg    = s.LightDark(s.Hex("#b91c1c"), s.Hex("#fecaca"))
-	badgeNeutralBg  = s.LightDark(s.Hex("#f1f5f9"), s.Hex("#1e293b"))
-	badgeNeutralFg  = s.LightDark(s.Hex("#475569"), s.Hex("#cbd5e1"))
-	selectedRowBg   = s.LightDark(s.Hex("#eff6ff"), s.Hex("#172554"))
-	selectedBorder  = s.LightDark(s.Hex("#2563eb"), s.Hex("#60a5fa"))
-	panelShadow     = s.BoxShadow{Y: 8, Blur: 28, Color: s.RGBA(15, 23, 42, 0.18)}
-	toastShadow     = s.BoxShadow{Y: 4, Blur: 18, Color: s.RGBA(15, 23, 42, 0.16)}
-	mutedText       = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	smallText       = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-	bodyText        = s.Of(s.FontSize(14), s.TextColor(s.Palette.Text))
-	strongText      = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text))
-	monoText        = s.Of(s.FontSize(13), s.TextColor(s.Palette.Text))
-	pageStyle       = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.TextColor(s.Palette.Text), s.FontSize(14))
-	rowGap8         = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8))
-	rowGap6         = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6))
-	rowGap4         = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4))
-	colGap8         = s.Of(s.Direction(s.Vertical), s.Gap(8))
-	colGap12        = s.Of(s.Direction(s.Vertical), s.Gap(12))
-	colGap16        = s.Of(s.Direction(s.Vertical), s.Gap(16))
-	fillStyle       = s.Of(s.Width(s.Fill), s.Height(s.Fill))
-	fillWidth       = s.Of(s.Width(s.Fill), s.MinWidth(0))
+	badgeInfoBg            = s.LightDark(s.Hex("#dbeafe"), s.Hex("#1e3a8a"))
+	badgeInfoFg            = s.LightDark(s.Hex("#1d4ed8"), s.Hex("#bfdbfe"))
+	badgeSuccessBg         = s.LightDark(s.Hex("#dcfce7"), s.Hex("#14532d"))
+	badgeSuccessFg         = s.LightDark(s.Hex("#15803d"), s.Hex("#86efac"))
+	badgeWarningBg         = s.LightDark(s.Hex("#fef3c7"), s.Hex("#78350f"))
+	badgeWarningFg         = s.LightDark(s.Hex("#b45309"), s.Hex("#fde68a"))
+	badgeErrorBg           = s.LightDark(s.Hex("#fee2e2"), s.Hex("#7f1d1d"))
+	badgeErrorFg           = s.LightDark(s.Hex("#b91c1c"), s.Hex("#fecaca"))
+	badgeNeutralBg         = s.LightDark(s.Hex("#f1f5f9"), s.Hex("#1e293b"))
+	badgeNeutralFg         = s.LightDark(s.Hex("#475569"), s.Hex("#cbd5e1"))
+	selectedRowBg          = s.LightDark(s.Hex("#eff6ff"), s.Hex("#172554"))
+	selectedBorder         = s.LightDark(s.Hex("#2563eb"), s.Hex("#60a5fa"))
+	panelShadow            = s.BoxShadow{Y: 8, Blur: 28, Color: s.RGBA(15, 23, 42, 0.18)}
+	toastShadow            = s.BoxShadow{Y: 4, Blur: 18, Color: s.RGBA(15, 23, 42, 0.16)}
+	mutedText              = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	smallText              = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+	bodyText               = s.Of(s.FontSize(14), s.TextColor(s.Palette.Text))
+	strongText             = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text))
+	monoText               = s.Of(s.FontSize(13), s.TextColor(s.Palette.Text))
+	pageStyle              = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.TextColor(s.Palette.Text), s.FontSize(14))
+	rowGap8                = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8))
+	rowGap6                = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6))
+	rowGap4                = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4))
+	colGap8                = s.Of(s.Direction(s.Vertical), s.Gap(8))
+	colGap12               = s.Of(s.Direction(s.Vertical), s.Gap(12))
+	colGap16               = s.Of(s.Direction(s.Vertical), s.Gap(16))
+	fillStyle              = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	fillWidth              = s.Of(s.Width(s.Fill), s.MinWidth(0))
+	interactiveCursorStyle = s.Of(
+		s.Cursor(s.CursorPointer),
+		s.Disabled(s.Cursor(s.CursorNotAllowed)),
+	)
+	selectTriggerStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(6),
+		s.Padding(6, 14), s.Radius(6), s.MinWidth(140), s.NoShrink(true),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Pressed(s.Background(s.Palette.SurfacePressed)),
+		s.FocusVisible(s.BorderWidth(2), s.BorderColor(s.Palette.Focus)),
+	)
+	selectPanelStyle = s.Of(
+		s.Direction(s.Vertical), s.Padding(4), s.Radius(8),
+		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.16)}),
+		s.Cursor(s.CursorPointer),
+	)
+	selectOptionStyle = s.Of(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8),
+		s.Padding(4, 8), s.MinHeight(24), s.Radius(5),
+		s.Cursor(s.CursorPointer),
+		s.Focused(s.Background(s.Palette.MenuHighlight), s.TextColor(s.Palette.MenuHighlightText)),
+	)
 	iconButtonStyle = s.Of(
 		s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center),
 		s.Width(28), s.Height(28), s.Radius(6), s.Cursor(s.CursorPointer),

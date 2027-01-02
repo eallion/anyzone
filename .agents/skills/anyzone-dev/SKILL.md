@@ -121,6 +121,8 @@ anyzone/
 - 异步加载使用 `ui.Context.Post` 回到主线程写 Signal，并用请求序号/generation 丢弃过期响应；切换域名、账号、NS 重测时旧响应不得覆盖新选择。丢弃过期 NS 检测结果时，若 `nsReq` 仍为当前请求必须复位 `nsRunning`，否则强制重测按钮会永久禁用。
 - 虚拟表格与线路树使用 `ui.Table`/`ui.Tree` 的虚拟化能力；表格列宽明确后才启用 `VirtualColumns`；行级编辑/选择状态按 record key 保留，不用组件重建当状态重置。
 - 记录表行点击不改变选择：不要给 `ui.Table` 绑定 `SelectMany`（会把行点击变成单选/替换集合）；选择只由首列复选框更新 `selectedKeys`，并保留按 record key 的行身份。
+- 记录表类型列宽至少 80px、行高 44px，确保 CNAME 徽章完整显示且行距舒适；Web `.col-type` 同步 80px。
+- MyGo 内置 `Button`/`PrimaryButton`/`Select`/`Switch`/`Checkbox`/`Radio` 默认不设 pointer 光标；统一使用 `actionButton`/`primaryButton`/`actionSelect`/`actionSwitch`/`actionCheckbox` 与 `interactiveCursorStyle`，菜单项、Select 选项与线路树行也要 pointer，禁用态 `CursorNotAllowed`；用 `ui.Tester.Hover` + `Cursor()` 回归。
 - 侧栏窄屏断点必须与 React `styles.css` 的 `max-width: 1000px` 对齐：窗口宽度 `<=1000px` 使用 272px，否则 304px。
 - 对话框使用 `ui.Dialog`/`ui.DialogFor`/`ui.AlertDialog`；配置导入导出使用 `mygo.Dialog.Open/Save` 原生文件对话框（`internal/desktopui/config_io.go`），取消时 no-op，导出文件权限 0600，导入继续复用共享校验与原子替换逻辑。
 - 主题使用 `ui.Context.SetThemes`/`SetTheme` 与共享 `s.Of` 样式；不得在视图或高频渲染路径反复创建样式 bundle。

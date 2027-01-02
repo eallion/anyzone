@@ -197,20 +197,20 @@ func (m *Model) settingsDialogView(panel ui.Element) {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() {
 			settingsSection("外观", func() {
 				ui.Field("界面主题", func() {
-					ui.SelectNamed(theme, []string{"auto", "dark", "light"}, themeLabel).Label("界面主题").Style(s.Width(s.Fill))
+					actionSelect(theme, []string{"auto", "dark", "light"}, themeLabel).Label("界面主题").Style(s.Width(s.Fill))
 				})
 			})
 
 			settingsSection("安全与锁定", func() {
 				ui.Field("闲置自动锁定", func() {
-					ui.SelectNamed(autoLock, []string{"0", "5", "15", "30", "60"}, autoLockLabel).Label("闲置自动锁定").Style(s.Width(s.Fill))
+					actionSelect(autoLock, []string{"0", "5", "15", "30", "60"}, autoLockLabel).Label("闲置自动锁定").Style(s.Width(s.Fill))
 				})
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						ui.Text("安全 PIN 码").Style(strongText)
 						ui.Text("修改后使用新密钥重新加密全部账号凭据").Style(mutedText)
 					})
-					ui.Button(func() string {
+					actionButton(func() string {
 						if showPin.Get() {
 							return "取消"
 						}
@@ -232,7 +232,7 @@ func (m *Model) settingsDialogView(panel ui.Element) {
 							ui.TextInput(newPin).Password(true).Keyboard(ui.KeyboardNumber).InputMethod(false).MaxLength(16).Label("新 PIN 码（4~16 位）").Style(inputStyle)
 						})
 						ui.Row().Style(dialogActions).Children(func() {
-							ui.Button("取消修改").Disabled(pinBusy).OnClick(func() {
+							actionButton("取消修改").Disabled(pinBusy).OnClick(func() {
 								if pinBusy.Peek() {
 									return
 								}
@@ -241,7 +241,7 @@ func (m *Model) settingsDialogView(panel ui.Element) {
 								newPin.Set("")
 								pinError.Set("")
 							})
-							ui.PrimaryButton("确认修改").Disabled(pinBusy).OnClick(runChangePin)
+							primaryButton("确认修改").Disabled(pinBusy).OnClick(runChangePin)
 						})
 					})
 				})
@@ -249,40 +249,40 @@ func (m *Model) settingsDialogView(panel ui.Element) {
 
 			settingsSection("域名展示", func() {
 				ui.Field("域名列表每页数量", func() {
-					ui.SelectNamed(pageSize, []string{"0", "10", "20", "50", "100", "200"}, pageSizeLabel).Label("域名列表每页数量").Style(s.Width(s.Fill))
+					actionSelect(pageSize, []string{"0", "10", "20", "50", "100", "200"}, pageSizeLabel).Label("域名列表每页数量").Style(s.Width(s.Fill))
 				})
-				ui.Switch(aggregate, "启动时默认聚合所有云厂商")
+				actionSwitch(aggregate, "启动时默认聚合所有云厂商")
 				ui.Row().Style(s.Width(s.Fill)).Children(func() {
-					ui.Button("恢复全部已隐藏域名").Disabled(restoring).OnClick(runRestore)
+					actionButton("恢复全部已隐藏域名").Disabled(restoring).OnClick(runRestore)
 				})
 			})
 
 			settingsSection("配置备份", func() {
 				ui.Text("导出设置与账号加密凭据；导入后需用对应 PIN 解锁").Style(mutedText)
 				ui.Row().Style(rowGap8).Children(func() {
-					ui.Button("导出配置").Disabled(func() bool { return configBusy.Get() != "" }).OnClick(runExport)
-					ui.Button("导入配置").Disabled(func() bool { return configBusy.Get() != "" }).OnClick(runImportClick)
+					actionButton("导出配置").Disabled(func() bool { return configBusy.Get() != "" }).OnClick(runExport)
+					actionButton("导入配置").Disabled(func() bool { return configBusy.Get() != "" }).OnClick(runImportClick)
 				})
 			})
 
 			settingsSection("网络代理", func() {
-				ui.Switch(proxyEnabled, "启用 API 代理加速")
+				actionSwitch(proxyEnabled, "启用 API 代理加速")
 				ui.Field("代理地址", func() {
 					ui.TextInput(proxyURL).Placeholder("socks5://127.0.0.1:7890 或 http://127.0.0.1:7890").Label("代理地址").Style(inputStyle)
 				})
 				ui.Field("代理路由", func() {
-					ui.SelectNamed(proxyRouting, []string{"smart", "all"}, proxyRoutingLabel).Label("代理路由").Style(s.Width(s.Fill))
+					actionSelect(proxyRouting, []string{"smart", "all"}, proxyRoutingLabel).Label("代理路由").Style(s.Width(s.Fill))
 				})
 			})
 		})
 	})
 
 	ui.Row().Style(dialogActions).Children(func() {
-		ui.Button("取消").Disabled(saving).OnClick(func() {
+		actionButton("取消").Disabled(saving).OnClick(func() {
 			if !saving.Peek() {
 				m.settingsOpen.Set(false)
 			}
 		})
-		ui.PrimaryButton("保存设置").Disabled(saving).OnClick(runSave)
+		primaryButton("保存设置").Disabled(saving).OnClick(runSave)
 	})
 }

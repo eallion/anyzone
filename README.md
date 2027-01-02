@@ -49,7 +49,7 @@ go mod download
 go test -count=1 ./...
 go vet ./...
 go tool mygo vet
-MYGO_LDFLAGS="-X main.AppVersion=3.0.0" go tool mygo build -platform linux/amd64 -o build -version 3.0.0
+MYGO_LDFLAGS="-X main.AppVersion=3.0.1" go tool mygo build -platform linux/amd64 -o build -version 3.0.1
 ```
 
 版本号同时维护 `version.go` 的 `AppVersion` 与 `mygo.json` 的 `version`；发布构建通过 `-version` 与 `MYGO_LDFLAGS` 同步应用内版本号。`mygo.json` 描述应用标识 `com.github.eallion.anyzone`、包名 `anyzone`、图标与 Linux 打包格式（`deb`、`rpm`、`pkgbuild`、`appimage`），`linux.webview=false` 使 Linux 包只依赖 GTK 4.6+，不依赖 WebKitGTK。
@@ -65,7 +65,7 @@ MYGO_LDFLAGS="-X main.AppVersion=3.0.0" go tool mygo build -platform linux/amd64
 也可直接用 Go 构建本地可执行文件（不生成安装包）：
 
 ```bash
-go build -ldflags "-X main.AppVersion=3.0.0" -o build/bin/anyzone .
+go build -ldflags "-X main.AppVersion=3.0.1" -o build/bin/anyzone .
 ```
 
 ### Web 前端与轻量服务端
@@ -83,7 +83,7 @@ npm run dev
 ```bash
 npm --prefix frontend run build
 node --test frontend/src/api.test.mjs
-CGO_ENABLED=0 go build -tags server -mod=readonly -trimpath -ldflags="-s -w -X main.AppVersion=3.0.0" -o anyzone-server .
+CGO_ENABLED=0 go build -tags server -mod=readonly -trimpath -ldflags="-s -w -X main.AppVersion=3.0.1" -o anyzone-server .
 ./scripts/check-server-build.sh
 ```
 
@@ -101,7 +101,7 @@ node scripts/measure-desktop.mjs --binary ./build/linux-amd64/anyzone --out /tmp
 
 ## Docker 运行（Web 版）
 
-Docker 镜像复用与桌面版相同的 Go 业务核心和 React Web 界面，不依赖 MyGo、GTK、WebKitGTK 或桌面环境。最终镜像基于 Alpine，仅安装 `ca-certificates`，以非 root 用户 `65532:65532` 运行，默认监听 8080 端口，配置文件位于 `/data/anyzone.json`。镜像体积目标低于 50 MB；2.2.1 实测未压缩体积为 25,917,316 字节（约 24.72 MiB），3.0.0 镜像需重新构建后更新实测值。
+Docker 镜像复用与桌面版相同的 Go 业务核心和 React Web 界面，不依赖 MyGo、GTK、WebKitGTK 或桌面环境。最终镜像基于 Alpine，仅安装 `ca-certificates`，以非 root 用户 `65532:65532` 运行，默认监听 8080 端口，配置文件位于 `/data/anyzone.json`。镜像体积目标低于 50 MB；2.2.1 实测未压缩体积为 25,917,316 字节（约 24.72 MiB），3.0.1 镜像需重新构建后更新实测值。
 
 ### 本地构建
 

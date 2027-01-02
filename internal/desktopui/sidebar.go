@@ -381,7 +381,7 @@ func (m *Model) sidebar() {
 				ui.Column().Style(emptyStateStyle, s.Height(s.Auto), s.Padding(20)).Children(func() {
 					ui.Text("暂无账号").Style(strongText)
 					ui.Text("点击上方“新增”添加云厂商账号").Style(mutedText)
-					ui.PrimaryButton("新增账号").OnClick(func() { m.OpenAccountDialog("") })
+					primaryButton("新增账号").OnClick(func() { m.OpenAccountDialog("") })
 				})
 			}, func() {
 				ui.Show(func() bool { return m.loadingZones.Get() && len(groupsMemo.Get()) == 0 }, func() {
@@ -419,6 +419,7 @@ func (m *Model) sidebarAccount(acc config.Account, groupsMemo *ui.Memo[[]ZoneGro
 	subtitle := accountSubtitle(acc, metaByKey, dup)
 
 	menu := func(menu *ui.Menu) {
+		menu.ItemStyle(interactiveCursorStyle)
 		menu.Item("修改账号与配置").OnClick(func() { m.OpenAccountDialog(acc.ID) })
 		menu.Item("刷新此账号域名").OnClick(func() { m.RefreshAccount(acc) })
 		menu.Item("测试凭据连通性").Disabled(m.testingAccounts.PeekHas(acc.ID)).OnClick(func() { m.TestAccount(acc) })
@@ -475,7 +476,7 @@ func (m *Model) sidebarAccount(acc config.Account, groupsMemo *ui.Memo[[]ZoneGro
 			Tooltip("更多操作").
 			Style(iconButtonStyle).
 			Children(func() { iconElement("more", svgMore, 15) })
-		more.PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}})
+		more.PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}, Item: interactiveCursorStyle})
 	})
 
 	ui.Show(open, func() {
@@ -512,7 +513,7 @@ func (m *Model) sidebarAccount(acc config.Account, groupsMemo *ui.Memo[[]ZoneGro
 				}
 				return len(rowsMemo.Get()) > l
 			}, func() {
-				ui.Button(func() string {
+				actionButton(func() string {
 					shown := len(visibleMemo.Get())
 					total := len(rowsMemo.Get())
 					if shown > total {
@@ -533,6 +534,7 @@ func (m *Model) sidebarZone(row ZoneRow, metaByKey map[string]provider.ProviderM
 	hidden := z.IsHidden
 	active := func() bool { return m.selectedZoneKey.Get() == row.Key }
 	menu := func(menu *ui.Menu) {
+		menu.ItemStyle(interactiveCursorStyle)
 		if hidden {
 			menu.Item("恢复显示").OnClick(func() { m.ToggleHideZone(z, false) })
 		} else {

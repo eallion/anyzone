@@ -579,7 +579,7 @@ button:disabled,
 }
 
 .dns-table .col-select { width: 40px; padding-inline: 10px !important; }
-.dns-table .col-type { width: 62px; }
+.dns-table .col-type { width: 80px; }
 .dns-table .col-name { width: 14%; }
 .dns-table .col-content { width: auto; }
 .dns-table .col-line { width: 84px; }

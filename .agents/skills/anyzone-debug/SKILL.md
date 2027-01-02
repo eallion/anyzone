@@ -29,6 +29,8 @@ description: AnyZone 项目常见 bug 定位、根因分析与修复技巧。修
 - P7 虚假 `table_painted` 标记：不得在 `finishRecords` 数据落地时提前写出；没有真实绘制回调时删除该写入，不要伪造性能数据。
 - Q1-Q3 死代码与元数据：删除只写不读的 `rowsByKey`/`TableKey`/缓存、无调用方的异步配置方法和恒真 `waitForBackend`；导入大小常量复用 `service.MaxConfigImportBytes`；`mygo.json` maintainer 使用真实 `eallion <dev@eallion.com>`。MyGo `v1.0.0-beta.20` 的 deb Description 第二行硬编码，不要声称可配置。
 - P2 合并与 CI 回归：合并 `main` 保留其安全加固与 `test` job，移除 Wails/WebKit 依赖，适配新测试对导出字段的引用，并重跑全量测试、race、MyGo 检查与 Web E2E。
+- 记录表 CNAME 裁剪与行距过密：类型列 62px 时内容区放不下 CNAME 徽章；Native 类型列改为 80px、行高 44px，Web `.col-type` 同步 80px。回归测试检查列宽 >=80 与相邻行 Y 间距 >=40。
+- 原生控件光标缺失：MyGo 内置 `Button`/`PrimaryButton`/`Select`/`Switch`/`Checkbox`/`Radio` 默认箭头光标，Select 选项、菜单项与线路树行也需显式 pointer；使用统一 wrapper 与 `interactiveCursorStyle`，禁用态 not-allowed，并用 `tt.Hover` + `tt.Cursor()` 覆盖。
 - Docker 镜像体积：Dockerfile 基础镜像或 Go 版本变化后必须重新构建并测量，不能沿用旧 README/计划数值。
 
 ## Web HTTP 会话排查

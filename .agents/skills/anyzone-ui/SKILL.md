@@ -39,7 +39,7 @@ Web 前端基于 Cloudflare Kumo（Base UI）组件库：对话框使用 `LayerD
 - 侧栏点击无域名的账号必须清空当前选中域名并显示“未选择域名”，不能继续展示其他账号的域名；点击账号节点展开/收起时，仅从收起变为展开的瞬间选中该账号。
 - 云厂商展开的域名列表不使用左侧竖线与横向分隔线；每个域名条目使用独立圆角边框（`1px solid var(--color-kumo-line)`）区分，选中态改为品牌色边框 + 信息色背景，不靠叠加分隔线。展开列表顶部留出与域名间距一致的间距（账号节点下方与首个域名之间约 6px）。
 - 表格使用 `table-layout: fixed` 与 `colgroup` 固定列宽；内容溢出用省略号或 `ClipboardText` 截断。
-- 记录表列宽参考：选择 40px、类型 62px、主机记录 14%、记录值自适应、线路 84px（仅支持线路厂商）、TTL 58px、代理 72px、备注 104px、操作 88px；备注列隐藏通过 `.col-comment-cell` 类控制，避免列数变化时 nth-child 错位。默认窗口 1200×800 与最小 960×640 均不得出现横向滚动。
+- 记录表列宽参考：选择 40px、类型 80px、主机记录 14%、记录值自适应、线路 84px（仅支持线路厂商）、TTL 58px、代理 72px、备注 104px、操作 88px；类型列必须容纳完整 CNAME 徽章，Native 同步 80px 与 44px 行高；备注列隐藏通过 `.col-comment-cell` 类控制，避免列数变化时 nth-child 错位。默认窗口 1200×800 与最小 960×640 均不得出现横向滚动。
 - 表格容器仅允许纵向滚动，禁止横向滚动。
 - 对话框使用 Kumo `LayerDialog`（Base UI），内容最大高度受视口限制，内部滚动。
 - 设置面板所有分组上下单列顺序排列，不使用左右两栏；每个分组四周边距均衡（上下左右约 14~16px），`legend` 文字只留 0~2px 水平内边距，避免上边框缺口过大。`fieldset.settings-section` 必须保持块级布局，内部用 `.settings-section-body` 纵向排布，不能用 flex 布局 fieldset，否则 Chromium/WebKit 会把 `legend` 缺口算得过大。设置表单加 `settings-dialog` 类，并通过 `[role="dialog"]:has(.settings-dialog) .ring-kumo-fill { box-shadow: none !important; }` 移除 Kumo 内层 Primary 卡片 ring，避免设置弹窗左侧出现截断竖线。

@@ -2,7 +2,7 @@
   "name": "AnyZone",
   "slug": "anyzone",
   "identifier": "com.github.eallion.anyzone",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "copyright": "Copyright (c) 2026 AnyZone",
   "publisher": "AnyZone",
   "main": ".",

@@ -174,7 +174,7 @@ func (m *Model) ToggleHideZone(z provider.Zone, hidden bool) {
 		m.recordsReq.Add(1)
 		m.records.Set(nil)
 		m.rows.Set(nil)
-			m.lines.Set(nil)
+		m.lines.Set(nil)
 		m.selectedKeys.Clear()
 	}
 	if hidden {

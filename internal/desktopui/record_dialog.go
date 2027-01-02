@@ -84,7 +84,7 @@ func (m *Model) recordDialogView(st *recordDialogState, panel ui.Element) {
 		panel.Label("解析记录").Style(dialogPanelStyle)
 		ui.Text("请先选择域名").Style(bodyText)
 		ui.Row().Style(dialogActions).Children(func() {
-			ui.Button("关闭").OnClick(func() { m.recordDialog.Set(nil) })
+			actionButton("关闭").OnClick(func() { m.recordDialog.Set(nil) })
 		})
 		return
 	}
@@ -271,7 +271,7 @@ func (m *Model) recordDialogView(st *recordDialogState, panel ui.Element) {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start)).Children(func() {
 				ui.Column().Style(s.Width(150), s.NoShrink(true)).Children(func() {
 					ui.Field("记录类型", func() {
-						ui.SelectNamed(typeSig, typeOptions, func(v string) string { return v }).Label("记录类型").Style(s.Width(s.Fill))
+						actionSelect(typeSig, typeOptions, func(v string) string { return v }).Label("记录类型").Style(s.Width(s.Fill))
 					})
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -303,7 +303,7 @@ func (m *Model) recordDialogView(st *recordDialogState, panel ui.Element) {
 				})
 			})
 			ui.Show(showProxied, func() {
-				ui.Checkbox(proxiedSig, "开启 Cloudflare 代理加速（CDN Proxy）")
+				actionCheckbox(proxiedSig, "开启 Cloudflare 代理加速（CDN Proxy）")
 			})
 			ui.Field("备注说明", func() {
 				ui.TextInput(commentSig).Placeholder("可选").Label("备注说明").Style(inputStyle)
@@ -311,7 +311,7 @@ func (m *Model) recordDialogView(st *recordDialogState, panel ui.Element) {
 		})
 	})
 	ui.Row().Style(dialogActions).Children(func() {
-		ui.Button("取消").Disabled(saving).OnClick(func() {
+		actionButton("取消").Disabled(saving).OnClick(func() {
 			if !saving.Peek() {
 				m.recordDialog.Set(nil)
 			}
@@ -320,6 +320,6 @@ func (m *Model) recordDialogView(st *recordDialogState, panel ui.Element) {
 		if editing {
 			saveLabel = "保存修改"
 		}
-		ui.PrimaryButton(saveLabel).Disabled(saving).OnClick(runSave)
+		primaryButton(saveLabel).Disabled(saving).OnClick(runSave)
 	})
 }

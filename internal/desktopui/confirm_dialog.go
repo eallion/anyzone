@@ -10,8 +10,8 @@ func (m *Model) confirmDialogView(st *confirmState, panel ui.Element) {
 	ui.Text(st.Title).Style(dialogTitleStyle)
 	ui.Text(st.Message).Style(s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.6)))
 	ui.Row().Style(dialogActions).Children(func() {
-		cancel := ui.Button("取消").OnClick(func() { m.confirmState.Set(nil) })
-		ok := ui.Button(st.OKLabel).OnClick(func() {
+		cancel := actionButton("取消").OnClick(func() { m.confirmState.Set(nil) })
+		ok := actionButton(st.OKLabel).OnClick(func() {
 			m.confirmState.Set(nil)
 			if st.OnConfirm != nil {
 				st.OnConfirm()
