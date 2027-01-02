@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Banner, Loader } from "@cloudflare/kumo";
-import { api, errText, waitForBackend } from "./api.js";
+import { api, errText, setSessionExpiredHandler } from "./api.js";
 import { notify } from "./toast.js";
 import PinScreen from "./components/PinScreen.jsx";
 import Sidebar from "./components/Sidebar.jsx";
@@ -100,7 +100,6 @@ export default function App() {
     let alive = true;
     (async () => {
       try {
-        await waitForBackend();
         const [configured, st, ms] = await Promise.all([api.isPinConfigured(), api.getSettings(), api.getProviderMetas()]);
         if (!alive) return;
         setSettings(st || {});
@@ -442,6 +441,13 @@ export default function App() {
     setPhase("unlock");
     if (!silent) notify("已锁定", "info");
   }, []);
+
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      void handleLock(true);
+    });
+    return () => setSessionExpiredHandler(null);
+  }, [handleLock]);
 
   const askConfirm = useCallback((config) => {
     setConfirmState(config);
@@ -799,9 +805,7 @@ export default function App() {
             className="text-xs text-kumo-subtle hover:text-kumo-brand"
             title="访问 GitHub 仓库"
             onClick={() => {
-              const url = "https://github.com/eallion/anyzone";
-              if (window.runtime && window.runtime.BrowserOpenURL) window.runtime.BrowserOpenURL(url);
-              else window.open(url, "_blank");
+              window.open("https://github.com/eallion/anyzone", "_blank", "noopener,noreferrer");
             }}
           >
             {version ? (version.startsWith("v") ? version : `v${version}`) : "v..."}

@@ -1,0 +1,35 @@
+[
+  {
+    "id": "zone-alpha",
+    "name": "alpha.test",
+    "status": "active",
+    "provider": "aliyun",
+    "account_id": "acc-aliyun",
+    "account_name": "Aliyun Test"
+  },
+  {
+    "id": "zone-beta",
+    "name": "beta.test",
+    "status": "active",
+    "provider": "cloudflare",
+    "account_id": "acc-cf",
+    "account_name": "Cloudflare Test"
+  },
+  {
+    "id": "zone-gamma",
+    "name": "gamma.test",
+    "status": "active",
+    "provider": "tencent_edgeone",
+    "account_id": "acc-eo",
+    "account_name": "EdgeOne Test",
+    "access_type": "CNAME"
+  },
+  {
+    "id": "zone-delta",
+    "name": "delta.test",
+    "status": "paused",
+    "provider": "dnspod",
+    "account_id": "acc-dp",
+    "account_name": "DNSPod Test"
+  }
+]

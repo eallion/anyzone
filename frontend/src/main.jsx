@@ -9,10 +9,6 @@ import { toastManager } from "./toast.js";
 function installClipboardFallback() {
   const fallback = async (text) => {
     const value = String(text ?? "");
-    if (window.runtime && typeof window.runtime.ClipboardSetText === "function") {
-      const ok = await window.runtime.ClipboardSetText(value);
-      if (ok !== false) return;
-    }
     const ta = document.createElement("textarea");
     ta.value = value;
     ta.setAttribute("readonly", "");

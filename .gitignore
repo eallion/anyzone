@@ -35,6 +35,11 @@ anyzone.json.bak*
 .env
 .env.*
 
+# Local Plans, Reviews & Reports
+/docs/superpowers/plans/
+/docs/superpowers/reviews/
+/docs/superpowers/reports/
+
 # Editor & OS
 *.swp
 *.swo

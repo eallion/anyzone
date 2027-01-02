@@ -49,7 +49,7 @@ func EnsureLinuxDesktopIntegration() {
 	}
 	_ = os.MkdirAll(appsDir, 0755)
 	entry := "[Desktop Entry]\nVersion=1.0\nType=Application\nName=AnyZone\nGenericName=DNS Management\n" +
-		"Comment=Universal DNS Management Desktop Client\nExec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 " + execPath + "\n" +
-		"Icon=anyzone\nTerminal=false\nCategories=Network;\nStartupWMClass=AnyZone\n"
+		"Comment=聚合 DNS 域名解析管理\nExec=" + execPath + "\n" +
+		"Icon=anyzone\nTerminal=false\nCategories=Utility;\nStartupWMClass=AnyZone\n"
 	_ = os.WriteFile(desktopPath, []byte(entry), 0644)
 }

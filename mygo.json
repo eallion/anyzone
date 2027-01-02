@@ -1,0 +1,27 @@
+{
+  "name": "AnyZone",
+  "slug": "anyzone",
+  "identifier": "com.github.eallion.anyzone",
+  "version": "3.0.0",
+  "copyright": "Copyright (c) 2026 AnyZone",
+  "publisher": "AnyZone",
+  "main": ".",
+  "icon": "build/appicon.png",
+  "out": "build",
+  "linux": {
+    "maintainer": "eallion <dev@eallion.com>",
+    "comment": "聚合 DNS 域名解析管理",
+    "categories": [
+      "Utility"
+    ],
+    "command": "anyzone",
+    "webview": false,
+    "formats": [
+      "deb",
+      "rpm",
+      "pkgbuild",
+      "appimage"
+    ]
+  },
+  "license": "MIT"
+}

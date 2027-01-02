@@ -2,10 +2,11 @@ name: Build and Release AnyZone
 
 on:
   push:
-    # branches:
-    #   - main
+    branches:
+      - main
     tags:
       - 'v*'
+  pull_request:
   workflow_dispatch:
     inputs:
       tag_name:
@@ -20,9 +21,62 @@ env:
   GOTOOLCHAIN: auto
 
 jobs:
+  test:
+    name: Test Desktop and Server Builds
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+          cache: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Build Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config wget file binutils
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build Frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Run Frontend API Tests
+        run: node --test frontend/src/api.test.mjs
+
+      - name: Run Go Tests
+        run: |
+          go test -count=1 ./...
+          go test -tags server -count=1 ./...
+
+      - name: Run Go Vet
+        run: |
+          go vet ./...
+          go vet -tags server ./...
+
+      - name: Run MyGo Vet
+        run: go tool mygo vet
+
+      - name: Check Server Static Build
+        run: ./scripts/check-server-build.sh
+
   prep:
     name: Prepare Version Metadata
     runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v'))
     outputs:
       version: ${{ steps.version.outputs.version }}
       semver_clean: ${{ steps.version.outputs.semver_clean }}
@@ -64,21 +118,9 @@ jobs:
           echo "准备构建版本: Tag=${TAG}, Version=${VER}, SemverClean=${SEMVER_CLEAN}, IsRelease=${IS_RELEASE}"
 
   build-linux:
-    name: Build Linux Packages (${{ matrix.arch }})
-    needs: prep
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-latest
-            appimage_arch: x86_64
-            appimagetool_url: https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-            appimage_arch: aarch64
-            appimagetool_url: https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-aarch64.AppImage
+    name: Build Linux Packages
+    needs: [prep, test]
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -86,97 +128,47 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: 'stable'
-          cache: false
+          go-version-file: go.mod
+          cache: true
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+      - name: Verify MyGo Toolchain
+        run: go tool mygo version
 
-      - name: Install Linux Dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev build-essential wget file
-
-      - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
-
-      - name: Install nfpm (Packaging tool)
-        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
-
-      - name: Install Frontend Dependencies
-        working-directory: frontend
-        run: npm ci
-
-      - name: Build Frontend
-        working-directory: frontend
-        run: npm run build
-
-      - name: Build Application Binary
-        run: |
-          go mod tidy
-          VERSION="${{ needs.prep.outputs.version }}"
-          node -e "
-            const fs = require('fs');
-            const c = JSON.parse(fs.readFileSync('wails.json', 'utf8'));
-            c.info.productVersion = '${{ needs.prep.outputs.semver_clean }}';
-            fs.writeFileSync('wails.json', JSON.stringify(c, null, 2));
-          "
-          wails build -platform linux/${{ matrix.arch }} -skipbindings -s -tags webkit2_41 -ldflags "-X main.AppVersion=${VERSION}" -o anyzone
-
-      - name: Package Linux Distributions
+      - name: Build Linux Packages
+        env:
+          MYGO_LDFLAGS: "-X main.AppVersion=${{ needs.prep.outputs.version }}"
         run: |
           VERSION="${{ needs.prep.outputs.version }}"
-          ARCH="${{ matrix.arch }}"
-          export VERSION ARCH
+          go tool mygo build -platform linux/amd64,linux/arm64 -o build -version "${VERSION}"
+          mkdir -p dist
+          find build/linux-* -maxdepth 1 -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.tar.gz' -o -name '*.AppImage' \) -exec cp {} dist/ \;
+          ls -lh dist
 
-          # 1. 打包 .deb 与 .rpm
-          nfpm pkg --packager deb --target anyzone_${VERSION}_linux_${ARCH}.deb
-          nfpm pkg --packager rpm --target anyzone_${VERSION}_linux_${ARCH}.rpm
-
-          # 2. 打包 .tar.gz
-          tar -czvf anyzone_${VERSION}_linux_${ARCH}.tar.gz -C build/bin anyzone
-
-          # 3. 打包 AppImage
-          mkdir -p anyzone.AppDir/usr/bin
-          mkdir -p anyzone.AppDir/usr/share/applications
-          mkdir -p anyzone.AppDir/usr/share/icons/hicolor/256x256/apps
-
-          cp build/bin/anyzone anyzone.AppDir/usr/bin/anyzone
-          chmod +x anyzone.AppDir/usr/bin/anyzone
-
-          cp build/linux/anyzone.desktop anyzone.AppDir/anyzone.desktop
-          cp build/linux/anyzone.desktop anyzone.AppDir/usr/share/applications/anyzone.desktop
-          cp build/appicon.png anyzone.AppDir/anyzone.png
-          cp build/appicon.png anyzone.AppDir/usr/share/icons/hicolor/256x256/apps/anyzone.png
-
-          cp build/linux/AppRun anyzone.AppDir/AppRun
-          chmod +x anyzone.AppDir/AppRun
-
-          # 下载对应架构的 appimagetool 并解包运行
-          wget -q ${{ matrix.appimagetool_url }} -O appimagetool
-          chmod +x appimagetool
-          ./appimagetool --appimage-extract
-
-          ARCH=${{ matrix.appimage_arch }} ./squashfs-root/AppRun anyzone.AppDir anyzone_${VERSION}_linux_${ARCH}.AppImage
-          chmod +x anyzone_${VERSION}_linux_${ARCH}.AppImage
+      - name: Verify Linux Package Formats and Dependencies
+        run: |
+          test "$(find dist -maxdepth 1 -name '*.deb' | wc -l)" -eq 2
+          test "$(find dist -maxdepth 1 -name '*.rpm' | wc -l)" -eq 2
+          test "$(find dist -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 2
+          test "$(find dist -maxdepth 1 -name '*.AppImage' | wc -l)" -eq 2
+          for deb in dist/*.deb; do
+            echo "== ${deb}"
+            dpkg-deb -I "${deb}" | tee /tmp/anyzone-deb-control.txt
+            if grep -qi 'webkit' /tmp/anyzone-deb-control.txt; then
+              echo "unexpected WebKitGTK dependency in ${deb}" >&2
+              exit 1
+            fi
+            grep -qi 'gtk' /tmp/anyzone-deb-control.txt
+          done
 
       - name: Upload Linux Artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: linux-dist-${{ matrix.arch }}
-          path: |
-            *.AppImage
-            *.deb
-            *.rpm
-            *.tar.gz
+          name: linux-dist
+          path: dist/*
 
   build-windows:
     name: Build Windows Packages (${{ matrix.arch }})
-    needs: prep
+    needs: [prep, test]
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -189,70 +181,42 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: 'stable'
-          cache: false
+          go-version-file: go.mod
+          cache: true
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+      - name: Verify MyGo Toolchain
+        run: go tool mygo version
 
       - name: Install NSIS
-        if: matrix.arch == 'amd64'
-        run: choco install nsis -y
+        run: choco install nsis -y --no-progress
 
-      - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
-
-      - name: Install Frontend Dependencies
-        working-directory: frontend
-        run: npm ci
-
-      - name: Build Frontend
-        working-directory: frontend
-        run: npm run build
-
-      - name: Build Windows Installer & Executable
+      - name: Build Windows Installer & Portable Executable
         shell: bash
+        env:
+          MYGO_LDFLAGS: "-X main.AppVersion=${{ needs.prep.outputs.version }}"
         run: |
           export PATH="/c/Program Files (x86)/NSIS:$PATH"
-          go mod tidy
           VERSION="${{ needs.prep.outputs.version }}"
-          ARCH=${{ matrix.arch }}
-          BUILD_FLAGS=""
-          if [ "${ARCH}" = "amd64" ]; then
-            BUILD_FLAGS="-nsis"
-          fi
-          node -e "
-            const fs = require('fs');
-            const c = JSON.parse(fs.readFileSync('wails.json', 'utf8'));
-            c.info.productVersion = '${{ needs.prep.outputs.semver_clean }}';
-            fs.writeFileSync('wails.json', JSON.stringify(c, null, 2));
-          "
-          wails build -platform windows/${ARCH} ${BUILD_FLAGS} -skipbindings -s -ldflags "-X main.AppVersion=${VERSION}" -o anyzone.exe
-
-          # 1. 直接输出独立可执行文件 .exe 到根目录供下载
-          cp build/bin/anyzone.exe anyzone_${VERSION}_windows_${ARCH}.exe
-
-          # 2. 打包便携版 zip
-          powershell Compress-Archive -Path build/bin/anyzone.exe -DestinationPath anyzone_${VERSION}_windows_${ARCH}_portable.zip
-
-          # 3. 复制 NSIS 安装程序 (若已生成)
-          find build/bin -type f -name "*installer.exe" -exec cp {} anyzone_${VERSION}_windows_${ARCH}_installer.exe \; || true
+          ARCH="${{ matrix.arch }}"
+          go tool mygo build -platform "windows/${ARCH}" -o build -version "${VERSION}"
+          ls -la "build/windows-${ARCH}"
+          mkdir -p dist
+          cp "build/windows-${ARCH}/AnyZone.exe" "dist/anyzone_${VERSION}_windows_${ARCH}.exe"
+          powershell -NoProfile -Command "Compress-Archive -Force -Path 'build/windows-${ARCH}/AnyZone.exe' -DestinationPath 'dist/anyzone_${VERSION}_windows_${ARCH}_portable.zip'"
+          installer="build/windows-${ARCH}/anyzone-setup-${VERSION}-${ARCH}.exe"
+          test -f "${installer}"
+          cp "${installer}" "dist/anyzone_${VERSION}_windows_${ARCH}_installer.exe"
+          ls -lh dist
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v7
         with:
           name: windows-dist-${{ matrix.arch }}
-          path: |
-            *.exe
-            *.zip
+          path: dist/*
 
   build-macos:
     name: Build macOS Packages (.dmg)
-    needs: prep
+    needs: [prep, test]
     runs-on: macos-latest
     steps:
       - name: Checkout Code
@@ -261,72 +225,30 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: 'stable'
-          cache: false
+          go-version-file: go.mod
+          cache: true
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install Wails CLI & create-dmg
-        run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
-          brew install create-dmg
-
-      - name: Install Frontend Dependencies
-        working-directory: frontend
-        run: npm ci
-
-      - name: Build Frontend
-        working-directory: frontend
-        run: npm run build
+      - name: Verify MyGo Toolchain
+        run: go tool mygo version
 
       - name: Build and Package macOS Apps
+        env:
+          MYGO_LDFLAGS: "-X main.AppVersion=${{ needs.prep.outputs.version }}"
         run: |
-          go mod tidy
           VERSION="${{ needs.prep.outputs.version }}"
-
-          node -e "
-            const fs = require('fs');
-            const c = JSON.parse(fs.readFileSync('wails.json', 'utf8'));
-            c.info.productVersion = '${{ needs.prep.outputs.semver_clean }}';
-            fs.writeFileSync('wails.json', JSON.stringify(c, null, 2));
-          "
-
-          # 1. 编译并打包 Apple Silicon (ARM64) 原生版本
-          wails build -platform darwin/arm64 -skipbindings -s -ldflags "-X main.AppVersion=${VERSION}" -o anyzone
-          create-dmg \
-            --volname "AnyZone" \
-            --window-pos 200 120 \
-            --window-size 600 400 \
-            --icon-size 100 \
-            --app-drop-link 450 175 \
-            "anyzone_${VERSION}_darwin_arm64.dmg" \
-            "build/bin/anyzone.app" || true
-
-          # 清理临时 app 产物以供通用构建
-          rm -rf build/bin/anyzone.app
-
-          # 2. 编译并打包 Universal (通用二进制，包含 ARM64 和 Intel x86_64)
-          wails build -platform darwin/universal -skipbindings -s -ldflags "-X main.AppVersion=${VERSION}" -o anyzone
-          create-dmg \
-            --volname "AnyZone" \
-            --window-pos 200 120 \
-            --window-size 600 400 \
-            --icon-size 100 \
-            --app-drop-link 450 175 \
-            "anyzone_${VERSION}_darwin_universal.dmg" \
-            "build/bin/anyzone.app" || cp -r build/bin/anyzone.app .
+          go tool mygo build -platform darwin/arm64,darwin/universal -o build -version "${VERSION}"
+          mkdir -p dist
+          cp build/darwin-*/*.dmg dist/
+          shopt -s nullglob
+          dmgs=(dist/*.dmg)
+          test "${#dmgs[@]}" -eq 2
+          ls -lh dist
 
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v7
         with:
           name: macos-dist
-          path: |
-            *.dmg
+          path: dist/*
 
   release:
     name: Publish GitHub Release

@@ -1,82 +1,51 @@
+//go:build !server
+
 package main
 
 import (
-	"embed"
-	"io/fs"
 	"log"
-	"os"
+	"runtime"
 
 	"anyzone/internal/core/assets"
+	"anyzone/internal/desktopui"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/linux"
-	"github.com/wailsapp/wails/v2/pkg/options/mac"
-	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
-
-func init() {
-	// WebKitGTK 4.1 在现代 Linux (Ubuntu Wayland / Mesa / NVIDIA) 环境中，DMA-BUF 渲染管线极易引发崩溃
-	// 默认设置 WEBKIT_DISABLE_DMABUF_RENDERER=1 保障 GUI 稳定渲染启动
-	if os.Getenv("WEBKIT_DISABLE_DMABUF_RENDERER") == "" {
-		_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
-	}
-}
-
-// AppVersion 应用编译版本号，CI 编译时可通过 -ldflags "-X main.AppVersion=x.y.z" 动态覆盖
-var AppVersion = "2.2.1"
-
-//go:embed all:frontend/dist
-var frontendAssets embed.FS
 
 func main() {
 	app, err := NewApp()
 	if err != nil {
 		log.Fatalf("应用初始化错误: %v", err)
 	}
+	app.PerfMark("process_start")
 
-	appIcon := assets.GetAppIconPNG()
 	assets.EnsureLinuxDesktopIntegration()
+	appIcon := assets.GetAppIconPNG()
 
-	distFS, err := fs.Sub(frontendAssets, "frontend/dist")
-	if err != nil {
-		log.Fatalf("加载前端资源失败: %v", err)
-	}
-
-	err = wails.Run(&options.App{
-		Title:     "AnyZone",
-		Width:     1200,
-		Height:    800,
-		MinWidth:  960,
-		MinHeight: 640,
-		AssetServer: &assetserver.Options{
-			Assets: distFS,
-		},
-		BackgroundColour: &options.RGBA{R: 15, G: 23, B: 42, A: 255},
-		OnStartup:        app.startup,
-		Bind: []interface{}{
-			app,
-		},
-		Linux: &linux.Options{
-			Icon:             appIcon,
-			ProgramName:      "anyzone",
-			WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand,
-		},
-		Windows: &windows.Options{
-			WebviewIsTransparent: false,
-			WindowIsTranslucent:  false,
-			BackdropType:         windows.Mica,
-		},
-		Mac: &mac.Options{
-			TitleBar:             mac.TitleBarHiddenInset(),
-			Appearance:           mac.NSAppearanceNameDarkAqua,
-			WebviewIsTransparent: true,
-			WindowIsTranslucent:  true,
-		},
+	mygo.App.WhenReady(func() {
+		model := desktopui.NewModel(app)
+		opts := mygo.WindowOptions{
+			Title:           "AnyZone",
+			Width:           1200,
+			Height:          800,
+			MinWidth:        960,
+			MinHeight:       640,
+			StateKey:        "main",
+			BackgroundColor: "light-dark(#f7f8fa, #0f172a)",
+			Content:         ui.View(model.View),
+		}
+		if runtime.GOOS == "darwin" {
+			opts.TitleBarStyle = mygo.TitleBarHiddenInset
+		}
+		if err := mygo.App.Dock.SetIcon(appIcon); err != nil {
+			log.Printf("设置应用图标失败: %v", err)
+		}
+		win := mygo.NewWindow(opts)
+		model.SetWindow(win)
 	})
 
-	if err != nil {
+	if err := mygo.App.Run(); err != nil {
 		log.Fatalf("启动 AnyZone 失败: %v", err)
 	}
 }
