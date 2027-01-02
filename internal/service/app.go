@@ -1154,7 +1154,7 @@ func (a *App) TestAccountByID(accountID string) error {
 }
 
 // AppVersion 是 service 层默认版本号，main 包启动时可通过 SetVersion 同步 ldflags 注入值。
-var AppVersion = "3.0.1"
+var AppVersion = "3.0.2"
 
 // SetVersion 同步编译期注入的版本号。
 func SetVersion(v string) {
